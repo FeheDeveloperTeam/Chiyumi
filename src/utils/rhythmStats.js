@@ -284,7 +284,8 @@ async function handleRhythmStatsModal(interaction) {
   const name = parseKtName(input);
   const notFound = (shown) =>
     nya(`'${clip(shown, 40)}' Kamaitachi 유저를 찾을 수 없습니다.`) +
-    "\n마이마이 DX·츄니즘 전적은 Kamaitachi(https://kamai.tachi.ac)에 기록을 올린 유저만 볼 수 있어요." +
+    // 주소 바로 뒤에 한글이 붙으면 디스코드가 「)에」까지 주소로 읽어 깨진다 → <주소>로 감싸 끝을 정해 준다.
+    "\n마이마이 DX·츄니즘 전적은 Kamaitachi(<https://kamai.tachi.ac>)에 기록을 올린 유저만 볼 수 있어요." +
     "\n(오류 코드: STATS-009)";
 
   if (!name) {
