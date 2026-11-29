@@ -1,24 +1,14 @@
 // /전적검색 → 아케이드 게임(SEGA) → 마이마이 DX: maishift(maimai.shiftpsh.com) 기록.
-//   처음엔 maishift 핸들 입력 창 → 연결하면 레이팅 대상곡(신곡 15·구곡 35) 목록 → 곡 상세(같은 메시지 안에서 전환) → 채널에 공유.
-//   아래에서 다른 멤버의 기록을 보거나, 새로고침·핸들 바꾸기·연결 해제를 할 수 있다.
+//   처음엔 「maishift로 연결」(fehe.dev가 maishift 로그인으로 본인 확인) → 연결하면 레이팅 대상곡(신곡 15·구곡 35) 목록 → 곡 상세(같은 메시지 안에서 전환) → 채널에 공유.
+//   아래에서 다른 멤버의 기록을 보거나, 새로고침·연결 해제를 할 수 있다.
 // 화면 부품과 이전 메시지 정리는 statsUi.js를 롤·발로란트 전적검색과 함께 쓴다.
-const {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  EmbedBuilder,
-  ModalBuilder,
-  TextInputBuilder,
-  TextInputStyle,
-  UserSelectMenuBuilder,
-} = require("discord.js");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, UserSelectMenuBuilder } = require("discord.js");
 const { nya } = require("./nya");
 const { createSession, getSession } = require("./statsSession");
-const { MaishiftError, isMaishiftConfigured, getPlayer, checkHandle, parseHandle, profileUrl, GUIDE_URL } = require("./maishift");
-const { getLinkedHandle, saveLink, removeLink } = require("./maishiftLinks");
+const { MaishiftError, isMaishiftConfigured, getPlayer, makeLinkUrl, profileUrl, GUIDE_URL } = require("./maishift");
+const { loadLinks, getLinkedHandle, removeLink } = require("./maishiftLinks");
 const { relativeTime, buildFilterRow, buildMatchPicker, buildDetailNavRow, deleteGamePicker, rememberStatsMessage } = require("./statsUi");
 
-const MAI_MODAL_ID = "stats-modal-mai";
 const MAI_PREFIX = "stats-mai"; // 아래 버튼·드롭다운 ID는 모두 이걸로 시작한다
 const FILTER_PREFIX = "stats-maifilter:";
 const PICK_PREFIX = "stats-maipick:";
@@ -27,7 +17,7 @@ const BACK_PREFIX = "stats-maiback:";
 const SHARE_PREFIX = "stats-maishare:";
 const USER_ID = "stats-maiuser"; // 다른 멤버 고르기
 const REFRESH_ID = "stats-mairefresh";
-const RELINK_ID = "stats-mailink"; // 핸들 바꾸기(입력 창)
+const CHECK_ID = "stats-maicheck"; // 「연결했어요」: 시트를 바로 다시 읽어 연결을 확인
 const UNLINK_ID = "stats-maiunlink";
 const COLOR = 0x3cc8e6;
 const MANUAL_REFRESH_GAP_MS = 60_000;
@@ -127,13 +117,12 @@ function listLines(session, order) {
   return { lines, shown };
 }
 
-// ---- 아래쪽 줄: 다른 멤버 보기 + (내 기록이면) 새로고침·갱신 방법·핸들 바꾸기·연결 해제
+// ---- 아래쪽 줄: 다른 멤버 보기 + (내 기록이면) 새로고침·갱신 방법·연결 해제
 function buildExtraRows(session) {
   const buttons = session?.isOwn
     ? [
         new ButtonBuilder().setCustomId(REFRESH_ID).setLabel("🔄 새로고침").setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setLabel("maishift 갱신 방법").setStyle(ButtonStyle.Link).setURL(GUIDE_URL),
-        new ButtonBuilder().setCustomId(RELINK_ID).setLabel("✏️ 핸들 바꾸기").setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId(UNLINK_ID).setLabel("🔌 연결 해제").setStyle(ButtonStyle.Danger),
       ]
     : session
@@ -239,79 +228,59 @@ async function buildPlayerView(handle, { ownerName, isOwn, force = false, notice
   return { content: notice, ...buildListView(sessionId, session) };
 }
 
-function showLinkModal(interaction) {
-  const modal = new ModalBuilder().setCustomId(MAI_MODAL_ID).setTitle("마이마이 DX · maishift 연결");
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId("handle")
-        .setLabel("maishift 핸들 또는 프로필 주소")
-        .setStyle(TextInputStyle.Short)
-        .setPlaceholder("예: maimai.shiftpsh.com/profile/핸들 (maishift 프로필이 공개여야 해요)")
-        .setMaxLength(120)
-        .setRequired(true),
-    ),
-  );
-  return interaction.showModal(modal);
-}
-
 const displayName = (interaction) => interaction.member?.displayName || interaction.user.globalName || interaction.user.username;
 
-// 게임 버튼(마이마이 DX): 연결 안 했으면 핸들 입력 창, 했으면 내 기록.
+// 아직 연결 안 했을 때: 「maishift로 연결」 링크(15분, 본인 확인) + 「연결했어요」 확인 버튼.
+function buildLinkView(interaction, notice = null) {
+  const embed = new EmbedBuilder()
+    .setColor(COLOR)
+    .setTitle("maishift 계정을 연결해 주세요")
+    .setDescription(
+      [
+        "마이마이 DX 기록은 maishift(maimai.shiftpsh.com)에서 가져와요.",
+        "1. 아래 「maishift로 연결」을 눌러 maishift에 로그인하고 「허용」을 눌러요.",
+        "2. 「연결했어요」 화면이 뜨면 여기로 돌아와 「✅ 연결했어요」를 눌러요.",
+        "",
+        "• maishift 프로필이 공개여야 기록이 보여요.",
+        "• 치유미는 본인 확인만 하고, maishift·SEGA 비밀번호나 로그인 정보는 받지 않아요.",
+        "• 연결 링크는 15분 동안만 쓸 수 있어요.",
+        `• maishift 기록 갱신 방법: ${GUIDE_URL}`,
+      ].join("\n"),
+    )
+    .setFooter({ text: "maishift 제공 · SEGA와 무관한 비공식 기능" });
+  return {
+    content: notice,
+    embeds: [embed],
+    components: [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setLabel("maishift로 연결")
+          .setStyle(ButtonStyle.Link)
+          .setURL(makeLinkUrl({ id: interaction.user.id, name: displayName(interaction) })),
+        new ButtonBuilder().setCustomId(CHECK_ID).setLabel("✅ 연결했어요").setStyle(ButtonStyle.Success),
+      ),
+    ],
+  };
+}
+
+// 게임 버튼(마이마이 DX): 연결 안 했으면 연결 안내, 했으면 내 기록.
 async function handleMaimaiButton(interaction) {
   if (!isMaishiftConfigured()) {
     await interaction.reply({ content: nya("마이마이 DX 전적 검색은 아직 준비 중입니다.") + "\n(오류 코드: STATS-007)", ephemeral: true });
     return;
   }
-  const handle = getLinkedHandle(interaction.user.id);
-  if (!handle) {
-    await showLinkModal(interaction);
-    return;
-  }
   await interaction.deferReply({ ephemeral: true });
   await deleteGamePicker(interaction);
+  const handle = getLinkedHandle(interaction.user.id);
+  if (!handle) {
+    await interaction.editReply(buildLinkView(interaction));
+    rememberStatsMessage(interaction);
+    return;
+  }
   try {
     await interaction.editReply(await buildPlayerView(handle, { ownerName: displayName(interaction), isOwn: true }));
   } catch (error) {
     await interaction.editReply({ content: failMessage(error), embeds: [], components: buildExtraRows({ isOwn: true, handle }) });
-  }
-  rememberStatsMessage(interaction);
-}
-
-// 핸들 입력 창 제출: 핸들이 있고 공개인지 확인 → 저장 → 바로 기록을 보여 준다.
-async function handleMaimaiModal(interaction) {
-  const handle = parseHandle(interaction.fields.getTextInputValue("handle"));
-  const guide = `\nmaishift에 가입하고 기록을 한 번 갱신한 뒤, 프로필 주소의 핸들을 넣어 주세요: <${GUIDE_URL}>`;
-  if (!handle) {
-    await interaction.reply({ content: nya("maishift 핸들 형식이 올바르지 않습니다.") + guide + "\n(오류 코드: STATS-009)", ephemeral: true });
-    return;
-  }
-  await interaction.deferReply({ ephemeral: true });
-  await deleteGamePicker(interaction);
-  try {
-    await checkHandle(handle);
-  } catch (error) {
-    await interaction.editReply(`${nya(errorText(error))}${errorCode(error) === "STATS-009" ? guide : ""}\n(오류 코드: ${errorCode(error)})`);
-    return;
-  }
-  try {
-    await saveLink({ id: interaction.user.id, name: displayName(interaction) }, handle);
-  } catch (error) {
-    console.error("[maishift 연결 저장]", error.message);
-    await interaction.editReply(nya("연결 정보를 저장하지 못했습니다. 잠시 후 다시 시도해주세요.") + "\n(오류 코드: STATS-003)");
-    return;
-  }
-  try {
-    await interaction.editReply(
-      await buildPlayerView(handle, {
-        ownerName: displayName(interaction),
-        isOwn: true,
-        force: true,
-        notice: `✅ maishift 핸들 **${handle}**을(를) 연결했어요. maishift에서 기록을 갱신하면 여기에도 반영돼요.`,
-      }),
-    );
-  } catch (error) {
-    await interaction.editReply(failMessage(error));
   }
   rememberStatsMessage(interaction);
 }
@@ -323,8 +292,28 @@ async function handleMaimaiComponent(interaction) {
   const id = interaction.customId;
   if (!id.startsWith(MAI_PREFIX)) return false;
 
-  if (id === RELINK_ID) {
-    await showLinkModal(interaction);
+  if (id === CHECK_ID) {
+    await interaction.deferUpdate();
+    await loadLinks(true).catch((error) => console.error("[maishift] 연결 목록 읽기 실패:", error.message));
+    const handle = getLinkedHandle(interaction.user.id);
+    if (!handle) {
+      await interaction.editReply(
+        buildLinkView(interaction, "⏳ 아직 연결이 확인되지 않았어요. maishift에서 「허용」을 누른 뒤 「연결했어요」 화면이 떴는지 확인해 주세요."),
+      );
+      return true;
+    }
+    try {
+      await interaction.editReply(
+        await buildPlayerView(handle, {
+          ownerName: displayName(interaction),
+          isOwn: true,
+          force: true,
+          notice: `✅ maishift 「${handle}」 계정을 연결했어요. maishift에서 기록을 갱신하면 여기에도 반영돼요.`,
+        }),
+      );
+    } catch (error) {
+      await interaction.editReply({ content: failMessage(error), embeds: [], components: buildExtraRows({ isOwn: true, handle }) });
+    }
     return true;
   }
 
@@ -332,7 +321,8 @@ async function handleMaimaiComponent(interaction) {
     await interaction.deferUpdate();
     await removeLink(interaction.user.id);
     await interaction.editReply({
-      content: nya("maishift 연결을 끊었습니다.") + "\n다시 보려면 /전적검색 → 아케이드 게임 → 마이마이 DX에서 핸들을 넣어 주세요.",
+      content:
+        nya("maishift 연결을 끊고 저장된 연결 정보를 지웠습니다.") + "\n다시 보려면 /전적검색 → 아케이드 게임 → 마이마이 DX에서 다시 연결해 주세요.",
       embeds: [],
       components: [],
     });
@@ -425,11 +415,9 @@ async function handleMaimaiComponent(interaction) {
 }
 
 module.exports = {
-  MAI_MODAL_ID,
   USER_ID: USER_ID,
   isMaishiftConfigured,
   handleMaimaiButton,
-  handleMaimaiModal,
   handleMaimaiComponent,
   // 테스트용
   toEntries,

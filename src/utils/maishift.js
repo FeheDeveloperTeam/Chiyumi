@@ -4,6 +4,8 @@
 //   - 개발자 약관: maishift 출처와 SEGA와 무관한 비공식 기능임을 표시, 상업 목적 금지, 재킷·아이콘은 API가 준 주소로만,
 //     플레이어 데이터는 등록한 용도로만 쓰고 연결을 끊으면 지운다(치유미는 핸들만 저장한다).
 //   - 프로필·기록은 플레이어가 maishift 프로필을 공개한 경우에만 읽힌다(아니면 403 not_public).
+const crypto = require("crypto");
+
 const BASE = "https://maimai.shiftpsh.com/api/v1";
 const SITE = "https://maimai.shiftpsh.com";
 const REGION = "intl"; // 한국 기계는 인터내셔널판
@@ -11,7 +13,7 @@ const TIMEOUT_MS = 15_000;
 const CACHE_MS = 5 * 60_000;
 const USER_AGENT = "ChiyumiDiscordBot (+https://www.fehe.dev/DiscordBot/Chiyumi)";
 
-const isMaishiftConfigured = () => Boolean(process.env.MAISHIFT_API_KEY);
+const isMaishiftConfigured = () => Boolean(process.env.MAISHIFT_API_KEY && process.env.MAISHIFT_LINK_SECRET);
 
 // 사용자에게 보여 줄 수 있는 오류. code는 오류 코드 안내(STATS-0xx)에 쓴다.
 class MaishiftError extends Error {
@@ -63,7 +65,9 @@ function msFetch(path, cost) {
       const after = Number(res.headers.get("retry-after")) || 60;
       throw new MaishiftError(`maishift 조회가 잠시 많아요. ${after}초 뒤에 다시 시도해 주세요.`, "STATS-008", after);
     }
-    if (code === "not_found") throw new MaishiftError("maishift에서 그 핸들을 찾지 못했어요.", "STATS-009");
+    if (code === "not_found") {
+      throw new MaishiftError("maishift에서 연결한 계정을 찾지 못했어요. 핸들을 바꿨거나 인터내셔널판 기록이 없으면 연결을 해제하고 다시 연결해 주세요.", "STATS-009");
+    }
     if (code === "not_public") throw new MaishiftError("maishift 프로필이 비공개예요. maishift 설정에서 프로필을 공개로 바꿔 주세요.", "STATS-010");
     console.error("[maishift]", res.status, code ?? "", path.split("?")[0]);
     throw new MaishiftError("maishift에서 기록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", "STATS-003");
@@ -88,21 +92,18 @@ async function getPlayer(handle, { force = false } = {}) {
   return data;
 }
 
-// 연결할 때 핸들이 있고 공개인지만 확인한다(5단위).
-async function checkHandle(handle) {
-  return msFetch(`/profiles/${encodeURIComponent(handle)}?region=${REGION}`, 5);
-}
+// 「maishift로 연결」 링크: fehe.dev가 maishift 로그인(OAuth)으로 본인을 확인하고 시트 「maishift연결」에 적는다
+// (fdt-homepage api/_lib/maishiftLink.js). 디스코드 유저 ID·이름을 MAISHIFT_LINK_SECRET으로 서명해 15분 동안만 쓰게 한다.
+const LINK_BASE = "https://www.fehe.dev/api/guild?resource=maishift-login&t=";
+const LINK_TTL_MS = 15 * 60_000;
 
-// 「handle」, 「@handle」, 또는 프로필 주소(…/profile/handle/…)를 받는다. 형식이 틀리면 null.
-function parseHandle(input) {
-  const text = String(input || "").trim();
-  // 주소는 /profile/핸들, /ko@intl/profile/핸들, /en/profile/핸들 모두 받는다.
-  const fromUrl = text.match(/shiftpsh\.com\/(?:[a-z]{2}(?:@[a-z]+)?\/)?profile\/([^/?#\s]+)/i);
-  const handle = (fromUrl ? decodeURIComponent(fromUrl[1]) : text).replace(/^@/, "");
-  return /^[A-Za-z0-9_.:-]{1,32}$/.test(handle) ? handle : null;
+function makeLinkUrl(user) {
+  const data = Buffer.from(JSON.stringify({ u: user.id, n: String(user.name || "").slice(0, 40), e: Date.now() + LINK_TTL_MS })).toString("base64url");
+  const sig = crypto.createHmac("sha256", process.env.MAISHIFT_LINK_SECRET).update(data).digest("base64url");
+  return `${LINK_BASE}${data}.${sig}`;
 }
 
 const profileUrl = (handle) => `${SITE}/profile/${encodeURIComponent(handle)}`;
 const GUIDE_URL = `${SITE}/guide`;
 
-module.exports = { MaishiftError, isMaishiftConfigured, getPlayer, checkHandle, parseHandle, profileUrl, GUIDE_URL, SITE };
+module.exports = { MaishiftError, isMaishiftConfigured, getPlayer, makeLinkUrl, profileUrl, GUIDE_URL, SITE };

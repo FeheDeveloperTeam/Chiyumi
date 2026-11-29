@@ -100,7 +100,7 @@ const {
   handleValorantStatsModal,
   handleValorantComponent,
 } = require("../utils/valorantStats");
-const { MAI_MODAL_ID, USER_ID: MAI_USER_SELECT_ID, handleMaimaiButton, handleMaimaiModal, handleMaimaiComponent } = require("../utils/maimaiStats");
+const { USER_ID: MAI_USER_SELECT_ID, handleMaimaiButton, handleMaimaiComponent } = require("../utils/maimaiStats");
 const { CATEGORY_SELECT_ID: STATS_CATEGORY_ID, handleCategorySelect: handleStatsCategorySelect } = require("../commands/stats");
 const { buildWordChainEmbed, buildWordChainRow } = require("../commands/wordchain");
 const {
@@ -4499,11 +4499,6 @@ async function handleModalSubmit(interaction) {
 
   if (interaction.customId === VAL_MODAL_ID) {
     await handleValorantStatsModal(interaction);
-    return;
-  }
-
-  if (interaction.customId === MAI_MODAL_ID) {
-    await handleMaimaiModal(interaction);
     return;
   }
 
