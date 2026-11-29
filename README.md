@@ -73,7 +73,7 @@ Chiyumi는 디스코드 서버 운영과 놀이 기능을 함께 제공하는 No
 | 명령어 | 설명 |
 |--------|------|
 | `/순위` | 채팅·음성 활동 기반 레벨·경험치 카드 이미지 및 서버 순위 조회 (레벨업 알림 설정은 `/레벨업알림설정`으로 옮김) |
-| `/전적검색` | 리그 오브 레전드(Riot Games API)·발로란트(HenrikDev API) 티어와 최근 10경기. 게임 고르기 버튼은 게임이 늘어도 모두 파란색(Primary)으로 통일한다(빨강은 디스코드에서 삭제·위험 뜻이라 쓰지 않음). 목록 아래 모드 필터 버튼과 "자세히 볼 경기를 고르세요" 드롭다운이 있고, 고른 경기는 같은 메시지 안에서 상세(롤: 라인별 매치업·팀별 K/D/A, 발로란트: 팀별 K/D/A·ACS 또는 데스매치 순위)로 바뀐다. 상세에서 ◀ 이전 경기 / 📋 목록으로 / 다음 경기 ▶ / 📢 채널에 공유(그 경기만 공개 게시). 코드는 `src/utils/lolStats.js`·`valorantStats.js`, 공통 화면 부품은 `statsUi.js` |
+| `/전적검색` | 리그 오브 레전드(Riot Games API)·발로란트(HenrikDev API) 티어와 최근 10경기, 마이마이 DX·츄니즘(Kamaitachi 공개 기록) 레이팅·단·컬러와 베스트/최근 10곡. 게임 고르기 버튼은 게임이 늘어도 모두 파란색(Primary)으로 통일한다(빨강은 디스코드에서 삭제·위험 뜻이라 쓰지 않음). 목록 아래 모드 필터 버튼과 "자세히 볼 경기를 고르세요" 드롭다운이 있고, 고른 경기는 같은 메시지 안에서 상세(롤: 라인별 매치업·팀별 K/D/A, 발로란트: 팀별 K/D/A·ACS 또는 데스매치 순위)로 바뀐다. 상세에서 ◀ 이전 경기 / 📋 목록으로 / 다음 경기 ▶ / 📢 채널에 공유(그 경기만 공개 게시). 마이마이·츄니즘은 Kamaitachi 닉네임(또는 프로필 주소)을 넣고, 「베스트 (레이팅 순)」·「최근 기록」 버튼과 「자세히 볼 곡을 고르세요」 드롭다운으로 곡 상세(난이도·상수, 점수·랭크·램프, 레이트, 판정 수, 최대 콤보, FAST/SLOW, 그 곡의 Kamaitachi 순위)를 같은 방식으로 본다. 코드는 `src/utils/lolStats.js`·`valorantStats.js`·`rhythmStats.js`(+ API `kamaitachi.js`), 공통 화면 부품은 `statsUi.js`(드롭다운 문구·이전/다음 단위를 「곡」으로 바꿀 수 있음) |
 | `/문의` | 유저 신고·피드백·버그 신고를 모달로 접수해 운영 채널로 전달 |
 | `/도움말` | 카테고리별 전체 명령어 안내 |
 | `/핑` | 봇 응답 속도 확인 |
@@ -96,6 +96,7 @@ Chiyumi는 디스코드 서버 운영과 놀이 기능을 함께 제공하는 No
 - 국립국어원 우리말샘 Open API (끝말잇기 단어 사전 검증, `.env`에 `WORDCHAIN_DICT_API_KEY` 설정 시에만 동작, 미설정 시 끝말잇기 규칙만으로 검증)
 - Open-Meteo 날씨·대기질 API (날씨·미세먼지 조회, API 키 불필요) → 실패 시 MET Norway Locationforecast API로 전환 (API 키 불필요)
 - HenrikDev 발로란트 API (비공식, `/전적검색` 발로란트. `.env`의 `HENRIK_API_KEY`(대시보드 https://api.henrikdev.xyz/dashboard 에서 Valorant·Standard 30회/분으로 발급) 사용, 키가 없으면 발로란트 버튼을 숨긴다. 데스매치는 플레이어마다 팀이 하나씩 와서 팀이 2개일 때만 팀전으로 보고, 개인전은 순위(placement)로 표시한다. 라이엇 공식 발로란트 API는 승인된 서비스 키 전용이라 `RIOT_API_KEY`로는 403) + valorant-api.com (요원·맵·티어 한국어 이름·아이콘, 키 불필요, 하루 캐시)
+- Kamaitachi (kamai.tachi.ac, 무료 커뮤니티 리듬게임 기록 사이트, `/전적검색` 마이마이 DX·츄니즘). SEGA는 공식 API가 없어서, 유저가 maimai DX NET·CHUNITHM-NET(인터내셔널·일본)의 기록을 Kamaitachi 사이트 임포터(북마클릿)로 올려 두면 공개 API(`https://kamai.tachi.ac/api/v1`)로 읽는다. 공개 기록 조회는 키가 필요 없고, 선택 환경변수 `KAMAITACHI_API_KEY`가 있으면 Bearer로 함께 보낸다(이용 통계용, 지금은 안 씀). 규칙상 분당 500회 제한·남용 시 차단이라 검색 한 번에 4번(+프로필 사진 주소 1번)만 부르고 게임 설정(단·컬러 이름, 난이도 줄임말)은 하루 캐시한다. Kamaitachi 가입은 초대 코드가 필요하다. 레이팅은 Kamaitachi 계산값(마이마이 `naiveRate`, 츄니즘 `naiveRating`)이라 게임 안 숫자와 조금 다를 수 있다
 - 기상청 API (강수 레이더·지진 지도, `.env`의 `KMA_API_KEY` 사용. 공공데이터포털 지진정보는 이 키로 동작하지만 기상청 API 허브 레이더는 401이라 RainViewer로 대체)
 - 레이더·지진·태풍 지도의 배경 지도는 외부 타일 없이 `src/utils/baseMap.js`가 `src/assets/eastAsiaMap.json`(Natural Earth 1:10m, 퍼블릭 도메인, 경도 110~149°·위도 20~50°만 잘라 단순화)으로 직접 그린다. 이전에 쓰던 CARTO 무료 타일은 API 키를 요구하도록 바뀌어 "API KEY REQUIRED" 타일만 내려온다
 - 호스팅 컨테이너의 IPv6 경로가 불안정해서 `src/index.js`에서 DNS를 IPv4 우선(`ipv4first`)으로 두고, 외부 요청 실패 로그에는 실제 원인 코드(`ENETUNREACH`, `ETIMEDOUT` 등)를 함께 남긴다

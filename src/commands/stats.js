@@ -28,6 +28,12 @@ module.exports = {
       );
     }
 
+    // 마이마이 DX·츄니즘은 Kamaitachi 공개 기록을 읽어서 키 없이도 늘 보인다.
+    row.addComponents(
+      new ButtonBuilder().setCustomId("stats-action:maimaidx").setLabel("마이마이 DX").setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId("stats-action:chunithm").setLabel("츄니즘").setStyle(ButtonStyle.Primary),
+    );
+
     await interaction.reply({
       content: nya("어떤 게임의 전적을 검색할까요?"),
       components: [row],

@@ -36,12 +36,13 @@ function buildFilterRow(prefix, sessionId, filters, active) {
 }
 
 // items: [{ index, label, description, emoji }] — index는 세션 안 경기 번호
-function buildMatchPicker(customId, items) {
+// placeholder: 리듬게임은 「곡」이라 바꿔 쓴다(기본은 경기)
+function buildMatchPicker(customId, items, placeholder = "🔎 자세히 볼 경기를 고르세요") {
   if (items.length === 0) return null;
   return new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
       .setCustomId(customId)
-      .setPlaceholder("🔎 자세히 볼 경기를 고르세요")
+      .setPlaceholder(placeholder)
       .addOptions(
         items.slice(0, MAX_PICK_OPTIONS).map((item) => ({
           label: clip(item.label, 100),
@@ -54,7 +55,8 @@ function buildMatchPicker(customId, items) {
 }
 
 // order: 지금 목록(필터 적용)에 보이는 경기 번호 순서. 그 안에서 이전/다음으로 넘긴다.
-function buildDetailNavRow({ navPrefix, backId, sharePrefix, sessionId, order, index }) {
+// unit: 이전/다음 버튼에 붙는 말(기본 「경기」, 리듬게임은 「곡」)
+function buildDetailNavRow({ navPrefix, backId, sharePrefix, sessionId, order, index, unit = "경기" }) {
   const pos = order.indexOf(index);
   const prev = pos > 0 ? order[pos - 1] : null;
   const next = pos >= 0 && pos < order.length - 1 ? order[pos + 1] : null;
@@ -63,7 +65,7 @@ function buildDetailNavRow({ navPrefix, backId, sharePrefix, sessionId, order, i
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(prev == null ? `${navPrefix}${sessionId}:none-prev` : `${navPrefix}${sessionId}:${prev}`)
-      .setLabel("◀ 이전 경기")
+      .setLabel(`◀ 이전 ${unit}`)
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(prev == null),
     new ButtonBuilder()
@@ -72,7 +74,7 @@ function buildDetailNavRow({ navPrefix, backId, sharePrefix, sessionId, order, i
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId(next == null ? `${navPrefix}${sessionId}:none-next` : `${navPrefix}${sessionId}:${next}`)
-      .setLabel("다음 경기 ▶")
+      .setLabel(`다음 ${unit} ▶`)
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(next == null),
     new ButtonBuilder()

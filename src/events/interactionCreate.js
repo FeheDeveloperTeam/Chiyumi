@@ -100,6 +100,13 @@ const {
   handleValorantStatsModal,
   handleValorantComponent,
 } = require("../utils/valorantStats");
+const {
+  RG_MODAL_PREFIX,
+  isRhythmGame,
+  showRhythmStatsModal,
+  handleRhythmStatsModal,
+  handleRhythmComponent,
+} = require("../utils/rhythmStats");
 const { buildWordChainEmbed, buildWordChainRow } = require("../commands/wordchain");
 const {
   getGuildAlerts,
@@ -2216,6 +2223,7 @@ async function handleRoleSelect(interaction) {
 async function handleStringSelect(interaction) {
   // 전적검색 "자세히 볼 경기를 고르세요" 드롭다운
   if (await handleValorantComponent(interaction)) return;
+  if (await handleRhythmComponent(interaction)) return;
   if (await handleLolComponent(interaction)) return;
 
   if (interaction.customId.startsWith(YUMI_CHANNEL_PREFIX)) {
@@ -3303,11 +3311,16 @@ async function handleButton(interaction) {
       await showValorantStatsModal(interaction);
     }
 
+    if (isRhythmGame(action)) {
+      await showRhythmStatsModal(interaction, action);
+    }
+
     return;
   }
 
   // 전적검색 목록·상세의 버튼(필터, 이전/다음, 목록으로, 공유)
   if (await handleValorantComponent(interaction)) return;
+  if (await handleRhythmComponent(interaction)) return;
   if (await handleLolComponent(interaction)) return;
 
   if (interaction.customId.startsWith(RANK_PAGE_PREFIX)) {
@@ -4481,6 +4494,11 @@ async function handleModalSubmit(interaction) {
 
   if (interaction.customId === VAL_MODAL_ID) {
     await handleValorantStatsModal(interaction);
+    return;
+  }
+
+  if (interaction.customId.startsWith(RG_MODAL_PREFIX)) {
+    await handleRhythmStatsModal(interaction);
     return;
   }
 
