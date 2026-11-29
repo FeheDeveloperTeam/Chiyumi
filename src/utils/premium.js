@@ -149,6 +149,8 @@ module.exports = {
   checkExpiredProfiles,
   SETTINGS_URL,
   isPremiumConfigured: () => Boolean(getAuthClient()),
-  // 같은 시트의 다른 탭(리듬게임기록 등)을 읽을 때 쓴다
+  // 같은 시트의 다른 탭(maishift연결)을 읽고 쓸 때 쓴다
   readSheetTab: readTab,
+  sheetsRequest,
+  rangeOf,
 };

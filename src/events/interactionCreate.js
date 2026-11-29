@@ -100,13 +100,8 @@ const {
   handleValorantStatsModal,
   handleValorantComponent,
 } = require("../utils/valorantStats");
-const {
-  RG_MODAL_PREFIX,
-  isRhythmGame,
-  handleRhythmGameButton,
-  handleRhythmStatsModal,
-  handleRhythmComponent,
-} = require("../utils/rhythmStats");
+const { MAI_MODAL_ID, USER_ID: MAI_USER_SELECT_ID, handleMaimaiButton, handleMaimaiModal, handleMaimaiComponent } = require("../utils/maimaiStats");
+const { CATEGORY_SELECT_ID: STATS_CATEGORY_ID, handleCategorySelect: handleStatsCategorySelect } = require("../commands/stats");
 const { buildWordChainEmbed, buildWordChainRow } = require("../commands/wordchain");
 const {
   getGuildAlerts,
@@ -1767,9 +1762,9 @@ module.exports = {
     }
 
     if (interaction.isUserSelectMenu()) {
-      // 전적검색 마이마이·츄니즘 「다른 멤버의 기록 보기」
-      if (interaction.customId.startsWith("stats-ruser:")) {
-        await safeHandle(interaction, () => handleRhythmComponent(interaction));
+      // 전적검색 마이마이 DX 「다른 멤버의 기록 보기」
+      if (interaction.customId === MAI_USER_SELECT_ID) {
+        await safeHandle(interaction, () => handleMaimaiComponent(interaction));
         return;
       }
       await safeHandle(interaction, () => handleTicketAddUserSelect(interaction));
@@ -2226,9 +2221,13 @@ async function handleRoleSelect(interaction) {
 }
 
 async function handleStringSelect(interaction) {
-  // 전적검색 "자세히 볼 경기를 고르세요" 드롭다운
+  // 전적검색: 게임 분야 드롭다운, "자세히 볼 경기(곡)를 고르세요" 드롭다운
+  if (interaction.customId === STATS_CATEGORY_ID) {
+    await handleStatsCategorySelect(interaction);
+    return;
+  }
   if (await handleValorantComponent(interaction)) return;
-  if (await handleRhythmComponent(interaction)) return;
+  if (await handleMaimaiComponent(interaction)) return;
   if (await handleLolComponent(interaction)) return;
 
   if (interaction.customId.startsWith(YUMI_CHANNEL_PREFIX)) {
@@ -3316,17 +3315,17 @@ async function handleButton(interaction) {
       await showValorantStatsModal(interaction);
     }
 
-    // 마이마이 DX·츄니즘: 치유미에 올린 내 기록을 바로 보여 준다(Kamaitachi 검색은 그 화면의 버튼)
-    if (isRhythmGame(action)) {
-      await handleRhythmGameButton(interaction, action);
+    // 마이마이 DX: maishift를 연결했으면 내 기록, 아니면 핸들 입력 창
+    if (action === "maimaidx") {
+      await handleMaimaiButton(interaction);
     }
 
     return;
   }
 
-  // 전적검색 목록·상세의 버튼(필터, 이전/다음, 목록으로, 공유)
+  // 전적검색 목록·상세의 버튼(필터, 이전/다음, 목록으로, 공유, 마이마이 새로고침·연결 해제)
   if (await handleValorantComponent(interaction)) return;
-  if (await handleRhythmComponent(interaction)) return;
+  if (await handleMaimaiComponent(interaction)) return;
   if (await handleLolComponent(interaction)) return;
 
   if (interaction.customId.startsWith(RANK_PAGE_PREFIX)) {
@@ -4503,8 +4502,8 @@ async function handleModalSubmit(interaction) {
     return;
   }
 
-  if (interaction.customId.startsWith(RG_MODAL_PREFIX)) {
-    await handleRhythmStatsModal(interaction);
+  if (interaction.customId === MAI_MODAL_ID) {
+    await handleMaimaiModal(interaction);
     return;
   }
 
