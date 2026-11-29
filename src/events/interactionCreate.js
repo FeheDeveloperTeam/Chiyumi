@@ -103,7 +103,7 @@ const {
 const {
   RG_MODAL_PREFIX,
   isRhythmGame,
-  showRhythmStatsModal,
+  handleRhythmGameButton,
   handleRhythmStatsModal,
   handleRhythmComponent,
 } = require("../utils/rhythmStats");
@@ -1767,6 +1767,11 @@ module.exports = {
     }
 
     if (interaction.isUserSelectMenu()) {
+      // 전적검색 마이마이·츄니즘 「다른 멤버의 기록 보기」
+      if (interaction.customId.startsWith("stats-ruser:")) {
+        await safeHandle(interaction, () => handleRhythmComponent(interaction));
+        return;
+      }
       await safeHandle(interaction, () => handleTicketAddUserSelect(interaction));
       return;
     }
@@ -3311,8 +3316,9 @@ async function handleButton(interaction) {
       await showValorantStatsModal(interaction);
     }
 
+    // 마이마이 DX·츄니즘: 치유미에 올린 내 기록을 바로 보여 준다(Kamaitachi 검색은 그 화면의 버튼)
     if (isRhythmGame(action)) {
-      await showRhythmStatsModal(interaction, action);
+      await handleRhythmGameButton(interaction, action);
     }
 
     return;

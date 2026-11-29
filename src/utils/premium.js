@@ -144,4 +144,11 @@ async function checkExpiredProfiles(client) {
   }
 }
 
-module.exports = { getSubscription, checkExpiredProfiles, SETTINGS_URL, isPremiumConfigured: () => Boolean(getAuthClient()) };
+module.exports = {
+  getSubscription,
+  checkExpiredProfiles,
+  SETTINGS_URL,
+  isPremiumConfigured: () => Boolean(getAuthClient()),
+  // 같은 시트의 다른 탭(리듬게임기록 등)을 읽을 때 쓴다
+  readSheetTab: readTab,
+};
