@@ -91,16 +91,31 @@ function cardFile(session, kind) {
   return new AttachmentBuilder(session.cards[kind], { name: cardName(kind) });
 }
 
+// 치유미 말투(냥체): 문장 한 줄마다 nya()를 붙인다. 빈 줄·주소가 든 줄·오류 코드 줄은 그대로 둔다(주소 뒤에 붙으면 링크가 깨짐).
+const nyaLines = (text) =>
+  text
+    .split("\n")
+    .map((line) => (!line.trim() || /https?:\/\//.test(line) || line.startsWith("(오류") ? line : nya(line)))
+    .join("\n");
+
 // 신곡·구곡이 무슨 뜻인지 화면마다 짧게 적어 둔다.
 const CARD_HELP = {
   summary: [
-    "레이팅 = **신곡 15곡** + **구곡 35곡**의 레이트 합",
-    "📋 **신곡 15** — 지금 버전(최신)에 나온 곡 중 레이트가 높은 15곡",
-    "📋 **구곡 35** — 그 이전 버전 곡 중 레이트가 높은 35곡",
+    "레이팅은 **신곡 15곡**과 **구곡 35곡**의 레이트를 더한 값이에요.",
+    "📋 **신곡 15**는 지금 버전(최신)에 나온 곡 중 레이트가 높은 15곡이에요.",
+    "📋 **구곡 35**는 그 이전 버전 곡 중 레이트가 높은 35곡이에요.",
     "아래 버튼을 누르면 곡 목록을 볼 수 있어요.",
   ].join("\n"),
-  new: "지금 버전(최신)에 나온 곡 중 레이트가 높은 **15곡**이에요. 이 15곡의 레이트 합이 레이팅에 들어가요. 곡을 고르면 자세히 볼 수 있어요.",
-  old: "그 이전 버전 곡 중 레이트가 높은 **35곡**이에요. 이 35곡의 레이트 합이 레이팅에 들어가요. 곡을 고르면 자세히 볼 수 있어요.",
+  new: [
+    "지금 버전(최신)에 나온 곡 중 레이트가 높은 **15곡**이에요.",
+    "이 15곡의 레이트 합이 레이팅에 들어가요.",
+    "곡을 고르면 자세히 볼 수 있어요.",
+  ].join("\n"),
+  old: [
+    "그 이전 버전 곡 중 레이트가 높은 **35곡**이에요.",
+    "이 35곡의 레이트 합이 레이팅에 들어가요.",
+    "곡을 고르면 자세히 볼 수 있어요.",
+  ].join("\n"),
 };
 
 function cardEmbed(session, kind, { help = true } = {}) {
@@ -108,7 +123,7 @@ function cardEmbed(session, kind, { help = true } = {}) {
     .setAuthor({ name: `마이마이 DX · ${session.ownerName}`, url: profileUrl(session.handle) })
     .setColor(COLOR)
     .setImage(`attachment://${cardName(kind)}`);
-  if (help) embed.setDescription(CARD_HELP[kind]);
+  if (help) embed.setDescription(nyaLines(CARD_HELP[kind]));
   return embed;
 }
 
@@ -236,8 +251,8 @@ function buildLinkView(interaction, notice = null) {
     .setColor(COLOR)
     .setTitle("maishift 계정을 연결해 주세요")
     .setDescription(
-      [
-        "마이마이 DX 기록은 maishift(maimai.shiftpsh.com)에서 가져와요.",
+      nyaLines([
+        "마이마이 DX 기록은 maishift에서 가져와요.",
         "1. 아래 「maishift로 연결」을 눌러 maishift에 로그인하고 「허용」을 눌러요.",
         "2. 「연결했어요」 화면이 뜨면 여기로 돌아와 「✅ 연결했어요」를 눌러요.",
         "",
@@ -245,7 +260,7 @@ function buildLinkView(interaction, notice = null) {
         "• 치유미는 본인 확인만 하고, maishift·SEGA 비밀번호나 로그인 정보는 받지 않아요.",
         "• 연결 링크는 15분 동안만 쓸 수 있어요.",
         `• maishift 기록 갱신 방법: ${GUIDE_URL}`,
-      ].join("\n"),
+      ].join("\n")),
     )
     .setFooter({ text: "maishift 제공 · SEGA와 무관한 비공식 기능" });
   return {
@@ -298,7 +313,7 @@ async function handleMaimaiComponent(interaction) {
     const handle = getLinkedHandle(interaction.user.id);
     if (!handle) {
       await interaction.editReply(
-        buildLinkView(interaction, "⏳ 아직 연결이 확인되지 않았어요. maishift에서 「허용」을 누른 뒤 「연결했어요」 화면이 떴는지 확인해 주세요."),
+        buildLinkView(interaction, nyaLines("⏳ 아직 연결이 확인되지 않았어요.\nmaishift에서 「허용」을 누른 뒤 「연결했어요」 화면이 떴는지 확인해 주세요.")),
       );
       return true;
     }
@@ -308,7 +323,7 @@ async function handleMaimaiComponent(interaction) {
           ownerName: displayName(interaction),
           isOwn: true,
           force: true,
-          notice: `✅ maishift 「${handle}」 계정을 연결했어요. maishift에서 기록을 갱신하면 여기에도 반영돼요.`,
+          notice: nyaLines(`✅ maishift 「${handle}」 계정을 연결했어요.\nmaishift에서 기록을 갱신하면 여기에도 반영돼요.`),
         }),
       );
     } catch (error) {
@@ -322,7 +337,7 @@ async function handleMaimaiComponent(interaction) {
     await removeLink(interaction.user.id);
     await interaction.editReply({
       content:
-        nya("maishift 연결을 끊고 저장된 연결 정보를 지웠습니다.") + "\n다시 보려면 /전적검색 → 아케이드 게임 → 마이마이 DX에서 다시 연결해 주세요.",
+        nyaLines("maishift 연결을 끊고 저장된 연결 정보를 지웠습니다.\n다시 보려면 /전적검색 → 아케이드 게임 → 마이마이 DX에서 다시 연결해 주세요."),
       embeds: [],
       components: [],
     });
@@ -345,7 +360,7 @@ async function handleMaimaiComponent(interaction) {
           ownerName: displayName(interaction),
           isOwn: true,
           force: allowed,
-          notice: allowed ? null : "⏳ 새로고침은 1분에 한 번만 할 수 있어요.",
+          notice: allowed ? null : nya("⏳ 새로고침은 1분에 한 번만 할 수 있어요."),
         }),
       );
     } catch (error) {
@@ -361,7 +376,7 @@ async function handleMaimaiComponent(interaction) {
     const handle = targetId ? getLinkedHandle(targetId) : null;
     if (!handle) {
       await interaction.reply({
-        content: nya(`${name}님은 maishift를 연결하지 않았습니다.`) + "\n본인이 /전적검색 → 아케이드 게임 → 마이마이 DX에서 maishift를 연결하면 볼 수 있어요.\n(오류 코드: STATS-011)",
+        content: nyaLines(`${name}님은 maishift를 연결하지 않았습니다.\n본인이 /전적검색 → 아케이드 게임 → 마이마이 DX에서 maishift를 연결하면 볼 수 있어요.\n(오류 코드: STATS-011)`),
         ephemeral: true,
         allowedMentions: { parse: [] },
       });
@@ -394,7 +409,7 @@ async function handleMaimaiComponent(interaction) {
   // 카드 이미지(요약·신곡·구곡)를 채널에 공유
   if (prefix === SHARE_PREFIX && ["summary", "new", "old"].includes(arg)) {
     await interaction.reply({
-      content: `📢 <@${interaction.user.id}>님이 공유한 마이마이 DX ${arg === "summary" ? "기록" : `${FRAME_NAME[arg]} 레이팅 대상곡`}`,
+      content: nya(`📢 <@${interaction.user.id}>님이 공유한 마이마이 DX ${arg === "summary" ? "기록" : `${FRAME_NAME[arg]} 레이팅 대상곡`}이에요!`),
       embeds: [cardEmbed(session, arg, { help: false })], // 공유 글에는 설명 없이 카드만
       files: [cardFile(session, arg)],
       allowedMentions: { parse: [] },
@@ -415,7 +430,7 @@ async function handleMaimaiComponent(interaction) {
   }
   if (prefix === SHARE_PREFIX) {
     await interaction.reply({
-      content: `📢 <@${interaction.user.id}>님이 공유한 마이마이 DX 기록`,
+      content: nya(`📢 <@${interaction.user.id}>님이 공유한 마이마이 DX 기록이에요!`),
       embeds: [buildDetailEmbed(session, entry)],
       allowedMentions: { parse: [] },
     });

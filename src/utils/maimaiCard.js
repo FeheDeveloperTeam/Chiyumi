@@ -1,4 +1,4 @@
-// 마이마이 DX 카드 이미지: 요약 카드(renderSummary)와 신곡 15·구곡 35 목록 카드(renderFrame) — /전적검색 → 아케이드 게임 → 마이마이 DX.
+// 마이마이 DX 카드 이미지: 요약 카드(renderSummary)와 신곡 15·구곡 35 목록 카드(renderFrame), 레이팅 구간마다 다른 자체 디자인 틀(drawRatingPlate) — /전적검색 → 아케이드 게임 → 마이마이 DX.
 // maishift 개발자 약관 8.1(자켓 이미지는 주소 그대로만 쓰고 복제해 게시하지 않음) 때문에 자켓·아이콘 같은 게임 이미지는
 // 그리지 않고, 난이도 색·랭크·FC/AP 배지로만 꾸민다. 아래에 maishift 출처와 비공식 표시를 넣는다(약관 9).
 // 글꼴: 한국어·영문은 IBM Plex Sans KR, 곡 제목의 일본어(가나·한자)는 Noto Sans JP(OFL)로 대체 표시한다.
@@ -28,11 +28,6 @@ const MUTED = "#9aa0b4";
 
 // 난이도 색(게임과 비슷한 색)
 const DIFF_COLOR = { BASIC: "#45c124", ADVANCED: "#f5b50a", EXPERT: "#ff5a66", MASTER: "#a05cdf", RE_MASTER: "#d8b8ff" };
-// DX 레이팅 색 구간
-const RATING_TIERS = [
-  [15000, "rainbow"], [14500, "#bfe6ff"], [14000, "#f5c542"], [13000, "#c9d0da"], [12000, "#c8875a"],
-  [10000, "#a45bff"], [7000, "#ff5a5a"], [4000, "#f2c94c"], [2000, "#3cc06a"], [1000, "#3a8fff"], [0, "#e9ecf2"],
-];
 const TITLE_TIER = { NORMAL: "#8b92a6", BRONZE: "#c8875a", SILVER: "#c9d0da", GOLD: "#f5c542", RAINBOW: "rainbow" };
 const COMBO_COLOR = { "AP+": "#ffb300", AP: "#ffb300", "FC+": "#3ccf6e", FC: "#3ccf6e" };
 const SYNC_COLOR = { "FDX+": "#3ab8ff", FDX: "#3ab8ff", "FS+": "#7ad0ff", FS: "#7ad0ff", SYNC: "#6b7389" };
@@ -141,13 +136,146 @@ const DAN = {
   URA_KAIDEN: "裏皆伝",
 };
 
+// ---- 레이팅 틀: 구간마다 다른 치유미 자체 디자인(게임 그림은 쓰지 않는다)
+//   흰~보라: 색 그라데이션 + 사선 줄무늬·물방울 / 동~백금: 금속 광택 + 반사광 + 입체 테두리 / 무지개: 무지개 + 반짝이 별
+const PLATES = [
+  { min: 15000, name: "무지개", kind: "rainbow" },
+  { min: 14500, name: "백금", kind: "metal", colors: ["#f4fbff", "#b9dcf2", "#eef8ff", "#8fb8d6"], edge: "#e6f6ff", text: "#123047" },
+  { min: 14000, name: "금", kind: "metal", colors: ["#fff3b0", "#e6b422", "#fff0a0", "#b8860b"], edge: "#fff6c8", text: "#3d2a00" },
+  { min: 13000, name: "은", kind: "metal", colors: ["#f7f9fc", "#b8c0cc", "#eef1f6", "#8e97a6"], edge: "#ffffff", text: "#1f2733" },
+  { min: 12000, name: "동", kind: "metal", colors: ["#f3c49a", "#b46a3c", "#e8b183", "#7d4320"], edge: "#ffd8b5", text: "#2e1406" },
+  { min: 10000, name: "보라", kind: "flat", colors: ["#c48bff", "#7b3fe0"], text: "#ffffff" },
+  { min: 7000, name: "빨강", kind: "flat", colors: ["#ff8a8a", "#e0303f"], text: "#ffffff" },
+  { min: 4000, name: "노랑", kind: "flat", colors: ["#ffe680", "#f0b400"], text: "#3a2a00" },
+  { min: 2000, name: "초록", kind: "flat", colors: ["#8cf0a8", "#22a64a"], text: "#ffffff" },
+  { min: 1000, name: "파랑", kind: "flat", colors: ["#8cc6ff", "#2f7be8"], text: "#ffffff" },
+  { min: 0, name: "흰색", kind: "flat", colors: ["#ffffff", "#d6dbe6"], text: "#2a2f3c" },
+];
+const plateOf = (rating) => PLATES.find((p) => rating >= p.min) ?? PLATES[PLATES.length - 1];
+
+function star(ctx, cx, cy, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rr = i % 2 === 0 ? r : r * 0.35;
+    const a = (Math.PI / 4) * i - Math.PI / 2;
+    ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+// x,y,w,h 안에 틀을 그리고 레이팅 숫자·구간 이름·다음 단계 문구를 얹는다.
+function drawRatingPlate(ctx, x, y, w, h, rating, { label = true, sub = null, numberSize = 80 } = {}) {
+  const plate = plateOf(rating);
+  const r = Math.min(22, h / 4);
+  ctx.save();
+  roundRect(ctx, x, y, w, h, r);
+  ctx.clip();
+
+  // 바탕
+  if (plate.kind === "rainbow") {
+    const g = ctx.createLinearGradient(x, y, x + w, y + h);
+    ["#ff7a8a", "#ffb36b", "#ffe66b", "#7dffa1", "#6bd5ff", "#a78bff", "#ff8bd8"].forEach((c, i, a) => g.addColorStop(i / (a.length - 1), c));
+    ctx.fillStyle = g;
+  } else if (plate.kind === "metal") {
+    const g = ctx.createLinearGradient(x, y, x + w * 0.6, y + h);
+    plate.colors.forEach((c, i, a) => g.addColorStop(i / (a.length - 1), c));
+    ctx.fillStyle = g;
+  } else {
+    const g = ctx.createLinearGradient(x, y, x, y + h);
+    g.addColorStop(0, plate.colors[0]);
+    g.addColorStop(1, plate.colors[1]);
+    ctx.fillStyle = g;
+  }
+  ctx.fillRect(x, y, w, h);
+
+  // 무늬
+  if (plate.kind === "flat") {
+    ctx.strokeStyle = "rgba(255,255,255,0.16)";
+    ctx.lineWidth = 10;
+    for (let i = -h; i < w + h; i += 34) {
+      ctx.beginPath();
+      ctx.moveTo(x + i, y + h);
+      ctx.lineTo(x + i + h, y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    for (let i = 0; i < 9; i++) {
+      ctx.beginPath();
+      ctx.arc(x + w - 30 - (i % 3) * 22, y + 24 + Math.floor(i / 3) * 22, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (plate.kind === "metal") {
+    // 반사광 줄기 두 개
+    for (const [off, width, alpha] of [[0.22, 46, 0.55], [0.42, 18, 0.4]]) {
+      const sx = x + w * off;
+      const g = ctx.createLinearGradient(sx, y, sx + width, y);
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(0.5, `rgba(255,255,255,${alpha})`);
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(sx, y + h);
+      ctx.lineTo(sx + width, y + h);
+      ctx.lineTo(sx + width + h * 0.6, y);
+      ctx.lineTo(sx + h * 0.6, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else {
+    // 무지개: 반짝이 별
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    [[0.05, 0.82, 8], [0.2, 0.7, 5], [0.9, 0.18, 8], [0.82, 0.84, 5], [0.62, 0.14, 5], [0.38, 0.82, 4]].forEach(([px, py, s]) => star(ctx, x + w * px, y + h * py, s));
+  }
+  ctx.restore();
+
+  // 테두리(금속은 밝은 안쪽 선을 하나 더 그어 입체감을 준다)
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = plate.kind === "rainbow" ? "#ffffff" : plate.kind === "metal" ? plate.edge : "rgba(255,255,255,0.75)";
+  roundRect(ctx, x + 2, y + 2, w - 4, h - 4, r - 2);
+  ctx.stroke();
+  if (plate.kind === "metal") {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(0,0,0,0.25)";
+    roundRect(ctx, x + 8, y + 8, w - 16, h - 16, r - 6);
+    ctx.stroke();
+  }
+
+  // 글자: 숫자가 어떤 바탕에서도 보이게 어두운 외곽선을 두른다
+  const ink = plate.text ?? "#ffffff";
+  if (label) {
+    ctx.font = BOLD(16);
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = 0.85;
+    ctx.fillText(`RATING · ${plate.name}`, x + 24, y + 38);
+    ctx.globalAlpha = 1;
+  }
+  ctx.font = BOLD(numberSize);
+  ctx.textAlign = "right";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(4, numberSize / 10);
+  ctx.strokeStyle = "rgba(10,12,20,0.55)";
+  const ny = label ? y + h * 0.66 : y + h * 0.5 + numberSize * 0.36;
+  ctx.strokeText(rating.toLocaleString("ko-KR"), x + w - 24, ny);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(rating.toLocaleString("ko-KR"), x + w - 24, ny);
+  if (sub) {
+    ctx.font = BOLD(16);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(10,12,20,0.45)";
+    ctx.strokeText(sub, x + w - 24, y + h - 22);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(sub, x + w - 24, y + h - 22);
+  }
+  ctx.textAlign = "left";
+}
+
 // 레이팅 색 단계(다음 단계까지 몇 점 남았는지 보여 줄 때 쓴다)
 const RATING_STEPS = [
   [1000, "파랑"], [2000, "초록"], [4000, "노랑"], [7000, "빨강"], [10000, "보라"],
   [12000, "동"], [13000, "은"], [14000, "금"], [14500, "백금"], [15000, "무지개"],
 ];
 
-const tierColor = (rating) => RATING_TIERS.find(([min]) => rating >= min)?.[1] ?? "#e9ecf2";
 const sumOf = (list) => list.reduce((a, e) => a + (e.rating || 0), 0);
 
 function nextStepText(rating) {
@@ -216,13 +344,13 @@ function renderSummary({ profile, handle, entries, updatedText }) {
   const ctx = canvas.getContext("2d");
   const p = profile || {};
   const rating = p.rating ?? 0;
-  const tier = tierColor(rating);
+  const plate = plateOf(rating);
 
-  // 배경: 어두운 바탕에 레이팅 색을 살짝 비춘다
+  // 배경: 어두운 바탕에 레이팅 틀 색을 살짝 비춘다
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(W - 220, 120, 10, W - 220, 120, 520);
-  glow.addColorStop(0, tier === "rainbow" ? "#7a5cff40" : `${tier}40`);
+  glow.addColorStop(0, plate.kind === "rainbow" ? "#7a5cff48" : `${plate.colors[1]}48`);
   glow.addColorStop(1, "#00000000");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
@@ -247,26 +375,9 @@ function renderSummary({ profile, handle, entries, updatedText }) {
   ctx.fillStyle = "#c3c8d8";
   ctx.fillText(meta, cx + 6, 219);
 
-  // 오른쪽: 레이팅
+  // 오른쪽: 레이팅 구간마다 디자인이 다른 틀
   const bw = 360;
-  const bx = W - PAD - bw;
-  roundRect(ctx, bx, 40, bw, 200, 22);
-  ctx.fillStyle = "#0f121a";
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = paint(ctx, tier, bx, 40, bw);
-  ctx.stroke();
-  ctx.font = BOLD(16);
-  ctx.fillStyle = MUTED;
-  ctx.fillText("RATING", bx + 26, 80);
-  ctx.font = BOLD(80);
-  ctx.fillStyle = paint(ctx, tier, bx, 40, bw);
-  ctx.textAlign = "right";
-  ctx.fillText(rating.toLocaleString("ko-KR"), bx + bw - 26, 172);
-  ctx.font = BOLD(16);
-  ctx.fillStyle = "#c3c8d8";
-  ctx.fillText(nextStepText(rating), bx + bw - 26, 214);
-  ctx.textAlign = "left";
+  drawRatingPlate(ctx, W - PAD - bw, 40, bw, 200, rating, { sub: nextStepText(rating) });
 
   // 아래: 숫자 네 칸
   const fresh = entries.filter((e) => e.frame === "new");
@@ -312,11 +423,7 @@ function renderFrame({ profile, handle, entries, frame }) {
   ctx.font = REG(16);
   ctx.fillStyle = MUTED;
   ctx.fillText(`${String(p.name || handle).normalize("NFKC")} · 레이트 합 ${sumOf(list).toLocaleString("ko-KR")} · ? = 상수 추정`, PAD, 80);
-  ctx.textAlign = "right";
-  ctx.font = BOLD(30);
-  ctx.fillStyle = paint(ctx, tierColor(p.rating ?? 0), W - PAD - 160, 0, 160);
-  ctx.fillText((p.rating ?? 0).toLocaleString("ko-KR"), W - PAD, 52);
-  ctx.textAlign = "left";
+  drawRatingPlate(ctx, W - PAD - 210, 18, 210, 64, p.rating ?? 0, { label: false, numberSize: 34 });
 
   list.forEach((e, i) => drawCell(ctx, e, PAD + (i % COLS) * (CELL_W + GAP), top + Math.floor(i / COLS) * (CELL_H + GAP)));
   footer(ctx, H, handle);
