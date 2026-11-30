@@ -3,7 +3,7 @@
 //   아래에서 다른 멤버의 기록을 보거나, 새로고침·연결 해제를 할 수 있다.
 // 화면 부품과 이전 메시지 정리는 statsUi.js를 롤·발로란트 전적검색과 함께 쓴다.
 const { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, UserSelectMenuBuilder } = require("discord.js");
-const { renderB50 } = require("./maimaiCard");
+const { renderSummary, renderFrame } = require("./maimaiCard");
 const { nya } = require("./nya");
 const { createSession, getSession } = require("./statsSession");
 const { MaishiftError, isMaishiftConfigured, getPlayer, makeLinkUrl, profileUrl, GUIDE_URL } = require("./maishift");
@@ -11,6 +11,7 @@ const { loadLinks, getLinkedHandle, removeLink } = require("./maishiftLinks");
 const { relativeTime, buildMatchPicker, buildDetailNavRow, deleteGamePicker, rememberStatsMessage } = require("./statsUi");
 
 const MAI_PREFIX = "stats-mai"; // 아래 버튼·드롭다운 ID는 모두 이걸로 시작한다
+const VIEW_PREFIX = "stats-maiview:"; // 요약·신곡·구곡 화면 바꾸기
 const PICK_PREFIX = "stats-maipick:";
 const DETAIL_PREFIX = "stats-maidetail:";
 const BACK_PREFIX = "stats-maiback:";
@@ -76,78 +77,92 @@ function toEntries(records) {
 const levelText = (e) => (e.constant != null ? `${e.diff} ${e.constant.toFixed(1)}${e.estimated ? "?" : ""}` : `${e.diff} ${e.level}`);
 const scoreText = (e) => [`${e.achievement.toFixed(4)}%`, e.grade, e.combo, e.sync].filter(Boolean).join(" ");
 const frameOrder = (session, frame) => session.entries.map((e, i) => (e.frame === frame ? i : -1)).filter((i) => i >= 0);
+const FRAME_NAME = { new: "신곡 15", old: "구곡 35" };
 
-// 레이팅 대상곡 카드(maimaiCard.js). 같은 화면에서 상세↔목록을 오갈 때 다시 그리지 않게 세션에 둔다.
-const CARD_NAME = "maimai-b50.png";
-function cardFiles(session) {
-  if (!session.card) {
+// 카드 이미지(maimaiCard.js): 요약 카드 / 신곡 목록 / 구곡 목록. 한 화면 안에서는 다시 그리지 않게 세션에 둔다.
+const cardName = (kind) => `maimai-${kind}.png`;
+function cardFile(session, kind) {
+  if (!session.cards[kind]) {
     const p = session.player.profile.profile || {};
-    session.card = renderB50({ profile: p, handle: session.handle, entries: session.entries, updatedText: relativeTime(p.syncedAt) });
+    const args = { profile: p, handle: session.handle, entries: session.entries, updatedText: relativeTime(p.syncedAt) };
+    session.cards[kind] = kind === "summary" ? renderSummary(args) : renderFrame({ ...args, frame: kind });
   }
-  return [new AttachmentBuilder(session.card, { name: CARD_NAME })];
+  return new AttachmentBuilder(session.cards[kind], { name: cardName(kind) });
 }
 
-// 곡 고르기: 드롭다운 하나에 25곡까지라 신곡 15 / 구곡 1~25 / 구곡 26~35로 나눈다.
-function buildPickers(sessionId, session) {
+function cardEmbed(session, kind) {
+  return new EmbedBuilder()
+    .setAuthor({ name: `마이마이 DX · ${session.ownerName}`, url: profileUrl(session.handle) })
+    .setColor(COLOR)
+    .setImage(`attachment://${cardName(kind)}`);
+}
+
+const viewButton = (sessionId, kind, label, style = ButtonStyle.Secondary) =>
+  new ButtonBuilder().setCustomId(`${VIEW_PREFIX}${sessionId}:${kind}`).setLabel(label).setStyle(style);
+const shareButton = (sessionId, kind, label = "📢 채널에 공유") =>
+  new ButtonBuilder().setCustomId(`${SHARE_PREFIX}${sessionId}:${kind}`).setLabel(label).setStyle(ButtonStyle.Success);
+
+const memberRow = () =>
+  new ActionRowBuilder().addComponents(
+    new UserSelectMenuBuilder().setCustomId(USER_ID).setPlaceholder("👥 다른 멤버의 기록 보기").setMinValues(1).setMaxValues(1),
+  );
+
+// 내 기록이면 갱신 방법·연결 해제, 남의 기록이면 maishift 프로필 링크
+function manageRow(session) {
+  return new ActionRowBuilder().addComponents(
+    session.isOwn
+      ? [
+          new ButtonBuilder().setLabel("maishift 갱신 방법").setStyle(ButtonStyle.Link).setURL(GUIDE_URL),
+          new ButtonBuilder().setCustomId(UNLINK_ID).setLabel("🔌 연결 해제").setStyle(ButtonStyle.Danger),
+        ]
+      : [new ButtonBuilder().setLabel("maishift 프로필").setStyle(ButtonStyle.Link).setURL(profileUrl(session.handle))],
+  );
+}
+
+// ---- 처음 화면: 요약 카드 + 버튼 한 줄(신곡·구곡 목록, 공유, 새로고침)
+function buildSummaryView(sessionId, session) {
+  session.view = "summary";
+  const main = [viewButton(sessionId, "new", "📋 신곡 15", ButtonStyle.Primary), viewButton(sessionId, "old", "📋 구곡 35", ButtonStyle.Primary), shareButton(sessionId, "summary")];
+  if (session.isOwn) main.push(new ButtonBuilder().setCustomId(REFRESH_ID).setLabel("🔄 새로고침").setStyle(ButtonStyle.Secondary));
+  return {
+    embeds: [cardEmbed(session, "summary")],
+    files: [cardFile(session, "summary")],
+    attachments: [], // 다른 화면에서 돌아올 때 이전 이미지를 지우고 새로 붙인다
+    components: [new ActionRowBuilder().addComponents(main), memberRow(), manageRow(session)],
+  };
+}
+
+// ---- 신곡 15 / 구곡 35 목록 카드 + 곡 고르기
+function buildFrameView(sessionId, session, frame) {
+  session.view = frame;
+  const order = frameOrder(session, frame);
   const items = (indices) =>
     indices.map((i) => {
       const e = session.entries[i];
       return { index: i, label: `${e.rank}. ${e.title}`, description: `${levelText(e)} · ${scoreText(e)} · 레이트 ${e.rating}` };
     });
-  const fresh = frameOrder(session, "new");
-  const old = frameOrder(session, "old");
-  return [
-    fresh.length ? buildMatchPicker(`${PICK_PREFIX}${sessionId}:new`, items(fresh), `🔎 신곡 ${fresh.length}곡 중 자세히 볼 곡`) : null,
-    old.length ? buildMatchPicker(`${PICK_PREFIX}${sessionId}:old1`, items(old.slice(0, 25)), `🔎 구곡 1~${Math.min(25, old.length)}위 중 자세히 볼 곡`) : null,
-    old.length > 25 ? buildMatchPicker(`${PICK_PREFIX}${sessionId}:old2`, items(old.slice(25)), `🔎 구곡 26~${old.length}위 중 자세히 볼 곡`) : null,
+  // 드롭다운 하나에 25곡까지라 구곡은 1~25 / 26~35로 나눈다.
+  const pickers = [
+    buildMatchPicker(`${PICK_PREFIX}${sessionId}:${frame}1`, items(order.slice(0, 25)), `🔎 ${FRAME_NAME[frame]} 중 자세히 볼 곡${order.length > 25 ? " (1~25위)" : ""}`),
+    order.length > 25 ? buildMatchPicker(`${PICK_PREFIX}${sessionId}:${frame}2`, items(order.slice(25)), `🔎 ${FRAME_NAME[frame]} 중 자세히 볼 곡 (26~${order.length}위)`) : null,
   ].filter(Boolean);
-}
-
-// ---- 아래쪽 줄: 다른 멤버 보기 + 버튼(내 기록이면 새로고침·채널에 공유·갱신 방법·연결 해제, 남의 기록이면 공유·프로필)
-function buildExtraRows(session, sessionId) {
-  const share = sessionId
-    ? [new ButtonBuilder().setCustomId(`${SHARE_PREFIX}${sessionId}:card`).setLabel("📢 채널에 공유").setStyle(ButtonStyle.Success)]
-    : [];
-  const buttons = session?.isOwn
-    ? [
-        new ButtonBuilder().setCustomId(REFRESH_ID).setLabel("🔄 새로고침").setStyle(ButtonStyle.Primary),
-        ...share,
-        new ButtonBuilder().setLabel("maishift 갱신 방법").setStyle(ButtonStyle.Link).setURL(GUIDE_URL),
-        new ButtonBuilder().setCustomId(UNLINK_ID).setLabel("🔌 연결 해제").setStyle(ButtonStyle.Danger),
-      ]
-    : session
-      ? [...share, new ButtonBuilder().setLabel("maishift 프로필").setStyle(ButtonStyle.Link).setURL(profileUrl(session.handle))]
-      : [];
-  return [
-    new ActionRowBuilder().addComponents(
-      new UserSelectMenuBuilder().setCustomId(USER_ID).setPlaceholder("👥 다른 멤버의 기록 보기").setMinValues(1).setMaxValues(1),
-    ),
-    buttons.length > 0 ? new ActionRowBuilder().addComponents(buttons) : null,
-  ].filter(Boolean);
-}
-
-// ---- 목록 화면: 레이팅 대상곡 카드 이미지 한 장
-function buildCardEmbed(session) {
-  const p = session.player.profile.profile || {};
-  return new EmbedBuilder()
-    .setAuthor({ name: `마이마이 DX · ${session.ownerName}` })
-    .setTitle(`${String(p.name || session.handle).normalize("NFKC")} · 레이팅 ${(p.rating ?? 0).toLocaleString("ko-KR")}`)
-    .setURL(profileUrl(session.handle))
-    .setColor(COLOR)
-    .setImage(`attachment://${CARD_NAME}`)
-    .setFooter({ text: "maishift 제공 · maishift에 마지막으로 갱신한 기록 기준 · SEGA와 무관한 비공식 기능" });
-}
-
-function buildListView(sessionId, session) {
+  const other = frame === "new" ? "old" : "new";
   return {
-    embeds: [buildCardEmbed(session)],
-    files: cardFiles(session),
-    attachments: [], // 상세 화면에서 돌아올 때 이전 첨부를 지우고 새 카드만 붙인다
-    components: [...buildPickers(sessionId, session), ...buildExtraRows(session, sessionId)],
+    embeds: [cardEmbed(session, frame)],
+    files: [cardFile(session, frame)],
+    attachments: [],
+    components: [
+      ...pickers,
+      new ActionRowBuilder().addComponents(
+        viewButton(sessionId, "summary", "◀ 요약으로"),
+        viewButton(sessionId, other, `📋 ${FRAME_NAME[other]}`),
+        shareButton(sessionId, frame, "📢 이 목록 공유"),
+      ),
+    ],
   };
 }
 
-// ---- 상세 화면
+// ---- 곡 상세
 function buildDetailEmbed(session, e) {
   const stars = dxStars(e.dxScore, e.dxScoreMax);
   return new EmbedBuilder()
@@ -176,7 +191,7 @@ function buildDetailView(sessionId, session, index) {
     components: [
       buildDetailNavRow({
         navPrefix: DETAIL_PREFIX,
-        backId: `${BACK_PREFIX}${sessionId}`,
+        backId: `${BACK_PREFIX}${sessionId}`, // 보던 목록(신곡/구곡)으로 돌아간다
         sharePrefix: SHARE_PREFIX,
         sessionId,
         order: frameOrder(session, session.entries[index].frame),
@@ -187,12 +202,15 @@ function buildDetailView(sessionId, session, index) {
   };
 }
 
+// 오류로 기록을 못 보여 줄 때의 아래쪽 줄
+const errorRows = (isOwn, handle) => [memberRow(), manageRow({ isOwn, handle })];
+
 // ---- 세션·화면 만들기
 async function buildPlayerView(handle, { ownerName, isOwn, force = false, notice = null }) {
   const player = await getPlayer(handle, { force });
-  const session = { kind: "maimai", handle, ownerName, isOwn, player, entries: toEntries(player.records), card: null };
+  const session = { kind: "maimai", handle, ownerName, isOwn, player, entries: toEntries(player.records), cards: {}, view: "summary" };
   const sessionId = createSession(session);
-  return { content: notice, ...buildListView(sessionId, session) };
+  return { content: notice, ...buildSummaryView(sessionId, session) };
 }
 
 const displayName = (interaction) => interaction.member?.displayName || interaction.user.globalName || interaction.user.username;
@@ -247,7 +265,7 @@ async function handleMaimaiButton(interaction) {
   try {
     await interaction.editReply(await buildPlayerView(handle, { ownerName: displayName(interaction), isOwn: true }));
   } catch (error) {
-    await interaction.editReply({ content: failMessage(error), embeds: [], components: buildExtraRows({ isOwn: true, handle }) });
+    await interaction.editReply({ content: failMessage(error), embeds: [], components: errorRows(true, handle) });
   }
   rememberStatsMessage(interaction);
 }
@@ -279,7 +297,7 @@ async function handleMaimaiComponent(interaction) {
         }),
       );
     } catch (error) {
-      await interaction.editReply({ content: failMessage(error), embeds: [], components: buildExtraRows({ isOwn: true, handle }) });
+      await interaction.editReply({ content: failMessage(error), embeds: [], components: errorRows(true, handle) });
     }
     return true;
   }
@@ -343,7 +361,7 @@ async function handleMaimaiComponent(interaction) {
     return true;
   }
 
-  const prefix = [PICK_PREFIX, DETAIL_PREFIX, BACK_PREFIX, SHARE_PREFIX].find((p) => id.startsWith(p));
+  const prefix = [VIEW_PREFIX, PICK_PREFIX, DETAIL_PREFIX, BACK_PREFIX, SHARE_PREFIX].find((p) => id.startsWith(p));
   if (!prefix) return false;
 
   const [sessionId, arg] = id.slice(prefix.length).split(":");
@@ -353,18 +371,24 @@ async function handleMaimaiComponent(interaction) {
     return true;
   }
 
-  // 카드 이미지 전체를 채널에 공유
-  if (prefix === SHARE_PREFIX && arg === "card") {
+  // 화면 바꾸기: 요약 ↔ 신곡 15 ↔ 구곡 35
+  if (prefix === VIEW_PREFIX) {
+    await interaction.update(arg === "new" || arg === "old" ? buildFrameView(sessionId, session, arg) : buildSummaryView(sessionId, session));
+    return true;
+  }
+  // 카드 이미지(요약·신곡·구곡)를 채널에 공유
+  if (prefix === SHARE_PREFIX && ["summary", "new", "old"].includes(arg)) {
     await interaction.reply({
-      content: `📢 <@${interaction.user.id}>님이 공유한 마이마이 DX 레이팅 대상곡`,
-      embeds: [buildCardEmbed(session)],
-      files: cardFiles(session),
+      content: `📢 <@${interaction.user.id}>님이 공유한 마이마이 DX ${arg === "summary" ? "기록" : `${FRAME_NAME[arg]} 레이팅 대상곡`}`,
+      embeds: [cardEmbed(session, arg)],
+      files: [cardFile(session, arg)],
       allowedMentions: { parse: [] },
     });
     return true;
   }
+  // 곡 상세에서 「목록으로」: 보던 목록(신곡/구곡)으로
   if (prefix === BACK_PREFIX) {
-    await interaction.update(buildListView(sessionId, session));
+    await interaction.update(session.view === "new" || session.view === "old" ? buildFrameView(sessionId, session, session.view) : buildSummaryView(sessionId, session));
     return true;
   }
 
@@ -393,6 +417,7 @@ module.exports = {
   handleMaimaiComponent,
   // 테스트용
   toEntries,
-  buildListView,
+  buildSummaryView,
+  buildFrameView,
   buildDetailView,
 };

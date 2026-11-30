@@ -1,4 +1,4 @@
-// 마이마이 DX 레이팅 대상곡(B50) 카드 이미지 — /전적검색 → 아케이드 게임 → 마이마이 DX.
+// 마이마이 DX 카드 이미지: 요약 카드(renderSummary)와 신곡 15·구곡 35 목록 카드(renderFrame) — /전적검색 → 아케이드 게임 → 마이마이 DX.
 // maishift 개발자 약관 8.1(자켓 이미지는 주소 그대로만 쓰고 복제해 게시하지 않음) 때문에 자켓·아이콘 같은 게임 이미지는
 // 그리지 않고, 난이도 색·랭크·FC/AP 배지로만 꾸민다. 아래에 maishift 출처와 비공식 표시를 넣는다(약관 9).
 // 글꼴: 한국어·영문은 IBM Plex Sans KR, 곡 제목의 일본어(가나·한자)는 Noto Sans JP(OFL)로 대체 표시한다.
@@ -20,8 +20,6 @@ const COLS = 5;
 const GAP = 12;
 const CELL_W = Math.floor((W - PAD * 2 - GAP * (COLS - 1)) / COLS);
 const CELL_H = 126;
-const HEADER_H = 178;
-const SECTION_H = 46;
 
 const BG = "#14161f";
 const PANEL = "#1d2130";
@@ -135,20 +133,6 @@ function drawCell(ctx, e, x, y) {
   if (e.sync) badge(ctx, e.sync, bx, by, SYNC_COLOR[e.sync] ?? "#888", { fg: e.sync === "SYNC" ? TEXT : "#0b1a2a" });
 }
 
-function drawSection(ctx, title, sum, entries, y) {
-  ctx.font = BOLD(20);
-  ctx.fillStyle = TEXT;
-  ctx.fillText(title, PAD, y + 28);
-  const tw = ctx.measureText(title).width;
-  ctx.font = REG(15);
-  ctx.fillStyle = MUTED;
-  ctx.fillText(`레이트 합 ${sum.toLocaleString("ko-KR")}`, PAD + tw + 12, y + 28);
-  y += SECTION_H;
-  entries.forEach((e, i) => {
-    drawCell(ctx, e, PAD + (i % COLS) * (CELL_W + GAP), y + Math.floor(i / COLS) * (CELL_H + GAP));
-  });
-  return y + Math.ceil(entries.length / COLS) * (CELL_H + GAP);
-}
 
 const DAN = {
   NONE: "",
@@ -157,93 +141,186 @@ const DAN = {
   URA_KAIDEN: "裏皆伝",
 };
 
-// profile: maishift /profiles 응답의 profile, entries: maimaiStats.toEntries 결과
-function renderB50({ profile, handle, entries, updatedText }) {
+// 레이팅 색 단계(다음 단계까지 몇 점 남았는지 보여 줄 때 쓴다)
+const RATING_STEPS = [
+  [1000, "파랑"], [2000, "초록"], [4000, "노랑"], [7000, "빨강"], [10000, "보라"],
+  [12000, "동"], [13000, "은"], [14000, "금"], [14500, "백금"], [15000, "무지개"],
+];
+
+const tierColor = (rating) => RATING_TIERS.find(([min]) => rating >= min)?.[1] ?? "#e9ecf2";
+const sumOf = (list) => list.reduce((a, e) => a + (e.rating || 0), 0);
+
+function nextStepText(rating) {
+  const next = RATING_STEPS.find(([min]) => rating < min);
+  return next ? `${next[1]}까지 +${(next[0] - rating).toLocaleString("ko-KR")}` : "최고 단계(무지개)";
+}
+
+function footer(ctx, H, handle) {
+  ctx.font = REG(13);
+  ctx.fillStyle = MUTED;
+  ctx.fillText("maishift(maimai.shiftpsh.com) 제공 · SEGA와 무관한 비공식 기능", PAD, H - 20);
+  ctx.textAlign = "right";
+  ctx.font = BOLD(13);
+  ctx.fillText(`Chiyumi · maishift @${handle}`, W - PAD, H - 20);
+  ctx.textAlign = "left";
+}
+
+function titlePill(ctx, title, x, y, maxW) {
+  if (!title?.text) return;
+  ctx.font = BOLD(15);
+  const t = fitText(ctx, title.text, maxW);
+  const tw = ctx.measureText(t).width + 24;
+  roundRect(ctx, x, y, tw, 30, 15);
+  ctx.fillStyle = paint(ctx, TITLE_TIER[title.tier] ?? TITLE_TIER.NORMAL, x, y, tw);
+  ctx.fill();
+  ctx.fillStyle = "#151515";
+  ctx.textBaseline = "middle";
+  ctx.fillText(t, x + 12, y + 15.5);
+  ctx.textBaseline = "alphabetic";
+}
+
+function chip(ctx, text, x, y, { bg = "#2b3145", fg = TEXT } = {}) {
+  ctx.font = BOLD(16);
+  const w = ctx.measureText(text).width + 26;
+  roundRect(ctx, x, y, w, 34, 10);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.fillStyle = fg;
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + 13, y + 17.5);
+  ctx.textBaseline = "alphabetic";
+  return w;
+}
+
+function statTile(ctx, x, y, w, h, label, value, sub) {
+  roundRect(ctx, x, y, w, h, 14);
+  ctx.fillStyle = PANEL;
+  ctx.fill();
+  ctx.font = BOLD(14);
+  ctx.fillStyle = MUTED;
+  ctx.fillText(label, x + 18, y + 28);
+  ctx.font = BOLD(30);
+  ctx.fillStyle = TEXT;
+  ctx.fillText(value, x + 18, y + 66);
+  if (sub) {
+    ctx.font = REG(13);
+    ctx.fillStyle = MUTED;
+    ctx.fillText(sub, x + 18, y + 90);
+  }
+}
+
+// ---- 요약 카드(처음 화면): 한눈에 보는 플레이어 정보. 가로로 넓어서 디스코드에서도 크게 보인다.
+function renderSummary({ profile, handle, entries, updatedText }) {
+  const H = 430;
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext("2d");
+  const p = profile || {};
+  const rating = p.rating ?? 0;
+  const tier = tierColor(rating);
+
+  // 배경: 어두운 바탕에 레이팅 색을 살짝 비춘다
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W - 220, 120, 10, W - 220, 120, 520);
+  glow.addColorStop(0, tier === "rainbow" ? "#7a5cff40" : `${tier}40`);
+  glow.addColorStop(1, "#00000000");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // 왼쪽: 이름·칭호·단·클래스
+  ctx.font = BOLD(16);
+  ctx.fillStyle = "#3cc8e6";
+  ctx.fillText("maimai DX", PAD + 8, 58);
+  ctx.font = BOLD(60);
+  ctx.fillStyle = TEXT;
+  ctx.fillText(fitText(ctx, String(p.name || handle).normalize("NFKC"), 640), PAD + 4, 128);
+  titlePill(ctx, p.title, PAD + 8, 146, 600);
+
+  let cx = PAD + 8;
+  const dan = DAN[p.courseRank];
+  if (dan) cx += chip(ctx, dan, cx, 196) + 10;
+  if (p.classRank) cx += chip(ctx, p.classRank, cx, 196) + 10;
+  const meta = [p.playCount?.total != null ? `플레이 ${p.playCount.total.toLocaleString("ko-KR")}회` : "", updatedText ? `${updatedText} 갱신` : ""]
+    .filter(Boolean)
+    .join("  ·  ");
+  ctx.font = REG(15);
+  ctx.fillStyle = "#c3c8d8";
+  ctx.fillText(meta, cx + 6, 219);
+
+  // 오른쪽: 레이팅
+  const bw = 360;
+  const bx = W - PAD - bw;
+  roundRect(ctx, bx, 40, bw, 200, 22);
+  ctx.fillStyle = "#0f121a";
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = paint(ctx, tier, bx, 40, bw);
+  ctx.stroke();
+  ctx.font = BOLD(16);
+  ctx.fillStyle = MUTED;
+  ctx.fillText("RATING", bx + 26, 80);
+  ctx.font = BOLD(80);
+  ctx.fillStyle = paint(ctx, tier, bx, 40, bw);
+  ctx.textAlign = "right";
+  ctx.fillText(rating.toLocaleString("ko-KR"), bx + bw - 26, 172);
+  ctx.font = BOLD(16);
+  ctx.fillStyle = "#c3c8d8";
+  ctx.fillText(nextStepText(rating), bx + bw - 26, 214);
+  ctx.textAlign = "left";
+
+  // 아래: 숫자 네 칸
   const fresh = entries.filter((e) => e.frame === "new");
   const old = entries.filter((e) => e.frame === "old");
-  const rows = Math.ceil(fresh.length / COLS) + Math.ceil(old.length / COLS);
-  const H = HEADER_H + SECTION_H * 2 + rows * (CELL_H + GAP) + 24 + 44;
+  const all = [...fresh, ...old];
+  const minOf = (list) => (list.length ? Math.min(...list.map((e) => e.rating || 0)) : 0);
+  const count = (fn) => all.filter(fn).length;
+  const tileW = (W - PAD * 2 - 16 * 3) / 4;
+  const ty = 262;
+  statTile(ctx, PAD, ty, tileW, 112, `신곡 ${fresh.length}곡 레이트 합`, sumOf(fresh).toLocaleString("ko-KR"), `커트라인 ${minOf(fresh)}`);
+  statTile(ctx, PAD + (tileW + 16), ty, tileW, 112, `구곡 ${old.length}곡 레이트 합`, sumOf(old).toLocaleString("ko-KR"), `커트라인 ${minOf(old)}`);
+  statTile(ctx, PAD + (tileW + 16) * 2, ty, tileW, 112, "대상곡 SSS+", `${count((e) => e.grade === "SSS+")} / ${all.length}`, `SSS 이상 ${count((e) => e.grade.startsWith("SSS"))}곡`);
+  statTile(
+    ctx,
+    PAD + (tileW + 16) * 3,
+    ty,
+    tileW,
+    112,
+    "대상곡 AP · FC",
+    `${count((e) => e.combo.startsWith("AP"))} · ${count((e) => e.combo.startsWith("FC") || e.combo.startsWith("AP"))}`,
+    "AP 곡 · FC 이상 곡",
+  );
 
+  footer(ctx, H, handle);
+  return canvas.toBuffer("image/png");
+}
+
+// ---- 목록 카드: 신곡 15 또는 구곡 35만 크게
+function renderFrame({ profile, handle, entries, frame }) {
+  const list = entries.filter((e) => e.frame === frame);
+  const label = frame === "new" ? `신곡 ${list.length}` : `구곡 ${list.length}`;
+  const top = 96;
+  const H = top + Math.ceil(list.length / COLS) * (CELL_H + GAP) + 50;
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, W, H);
 
-  // ---- 머리
-  const head = ctx.createLinearGradient(0, 0, W, HEADER_H);
-  head.addColorStop(0, "#202a44");
-  head.addColorStop(1, "#2a1f3d");
-  roundRect(ctx, PAD, 22, W - PAD * 2, HEADER_H - 34, 18);
-  ctx.fillStyle = head;
-  ctx.fill();
-
   const p = profile || {};
-  ctx.font = BOLD(15);
-  ctx.fillStyle = "#3cc8e6";
-  ctx.fillText("maimai DX · 레이팅 대상곡", PAD + 24, 56);
-  ctx.font = BOLD(38);
+  ctx.font = BOLD(30);
   ctx.fillStyle = TEXT;
-  // 게임 닉네임은 전각 문자(ｍａｉ…)라 글자 사이가 벌어져 보여서 보통 너비로 바꿔 그린다.
-  ctx.fillText(fitText(ctx, String(p.name || handle).normalize("NFKC"), 560), PAD + 24, 102);
-
-  // 칭호
-  if (p.title?.text) {
-    ctx.font = BOLD(13);
-    const t = fitText(ctx, p.title.text, 520);
-    const tw = ctx.measureText(t).width + 20;
-    roundRect(ctx, PAD + 24, 114, tw, 24, 12);
-    ctx.fillStyle = paint(ctx, TITLE_TIER[p.title.tier] ?? TITLE_TIER.NORMAL, PAD + 24, 114, tw);
-    ctx.fill();
-    ctx.fillStyle = "#151515";
-    ctx.textBaseline = "middle";
-    ctx.fillText(t, PAD + 34, 126.5);
-    ctx.textBaseline = "alphabetic";
-  }
-
-  // 단 · 클래스 · 플레이 · 갱신
-  const meta = [DAN[p.courseRank] || "", p.classRank || "", p.playCount?.total != null ? `플레이 ${p.playCount.total.toLocaleString("ko-KR")}회` : "", updatedText ? `${updatedText} 갱신` : ""]
-    .filter(Boolean)
-    .join("  ·  ");
-  ctx.font = REG(14);
-  ctx.fillStyle = "#c3c8d8";
-  ctx.fillText(meta, PAD + 24, 160);
-
-  // 레이팅 상자
-  const rating = p.rating ?? 0;
-  const tier = RATING_TIERS.find(([min]) => rating >= min)?.[1] ?? "#e9ecf2";
-  const bw = 300;
-  const bx = W - PAD - 24 - bw;
-  roundRect(ctx, bx, 48, bw, 96, 16);
-  ctx.fillStyle = "#11141d";
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = paint(ctx, tier, bx, 48, bw);
-  ctx.stroke();
-  ctx.font = BOLD(14);
+  ctx.fillText(`${label} 레이팅 대상곡`, PAD, 52);
+  ctx.font = REG(16);
   ctx.fillStyle = MUTED;
-  ctx.fillText("RATING", bx + 20, 76);
-  ctx.font = BOLD(50);
-  ctx.fillStyle = paint(ctx, tier, bx, 48, bw);
+  ctx.fillText(`${String(p.name || handle).normalize("NFKC")} · 레이트 합 ${sumOf(list).toLocaleString("ko-KR")} · ? = 상수 추정`, PAD, 80);
   ctx.textAlign = "right";
-  ctx.fillText(rating.toLocaleString("ko-KR"), bx + bw - 20, 128);
+  ctx.font = BOLD(30);
+  ctx.fillStyle = paint(ctx, tierColor(p.rating ?? 0), W - PAD - 160, 0, 160);
+  ctx.fillText((p.rating ?? 0).toLocaleString("ko-KR"), W - PAD, 52);
   ctx.textAlign = "left";
 
-  // ---- 신곡 15 · 구곡 35
-  const sum = (list) => list.reduce((a, e) => a + (e.rating || 0), 0);
-  let y = HEADER_H;
-  y = drawSection(ctx, `신곡 ${fresh.length}`, sum(fresh), fresh, y);
-  y = drawSection(ctx, `구곡 ${old.length}`, sum(old), old, y + 4);
-
-  // ---- 바닥글(약관 9: 출처·비공식 표시)
-  ctx.font = REG(13);
-  ctx.fillStyle = MUTED;
-  ctx.fillText("maishift(maimai.shiftpsh.com) 제공 · SEGA와 무관한 비공식 기능 · ? = 상수 추정", PAD, H - 22);
-  ctx.textAlign = "right";
-  ctx.font = BOLD(13);
-  ctx.fillText(`Chiyumi · maishift @${handle}`, W - PAD, H - 22);
-  ctx.textAlign = "left";
-
+  list.forEach((e, i) => drawCell(ctx, e, PAD + (i % COLS) * (CELL_W + GAP), top + Math.floor(i / COLS) * (CELL_H + GAP)));
+  footer(ctx, H, handle);
   return canvas.toBuffer("image/png");
 }
 
-module.exports = { renderB50 };
+module.exports = { renderSummary, renderFrame };
