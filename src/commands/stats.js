@@ -2,6 +2,7 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder, Strin
 const { nya } = require("../utils/nya");
 const { isValorantConfigured } = require("../utils/valorant");
 const { isMaishiftConfigured } = require("../utils/maishift");
+const { isChunisupportConfigured } = require("../utils/chunisupport");
 
 // 먼저 드롭다운으로 분야(라이엇 게임즈·아케이드 게임)를 고르면, 같은 메시지에 그 분야의 게임 버튼만 나온다.
 // 게임 버튼은 모두 파란색(Primary)으로 통일한다(빨강은 디스코드에서 삭제·위험 뜻이라 쓰지 않음).
@@ -22,9 +23,12 @@ const CATEGORIES = [
   {
     id: "sega",
     label: "아케이드 게임 (SEGA)",
-    description: "마이마이 DX (maishift)",
+    description: "마이마이 DX (maishift) · 츄니즘 (ChuniSupport)",
     emoji: "🕹️",
-    games: [{ id: "maimaidx", label: "마이마이 DX", available: isMaishiftConfigured }], // maishift API 키(MAISHIFT_API_KEY)가 있어야 함
+    games: [
+      { id: "maimaidx", label: "마이마이 DX", available: isMaishiftConfigured }, // maishift API 키(MAISHIFT_API_KEY)가 있어야 함
+      { id: "chunithm", label: "츄니즘", available: isChunisupportConfigured }, // ChuniSupport 토큰(CHUNISUPPORT_API_TOKEN)이 있어야 함
+    ],
   },
 ];
 

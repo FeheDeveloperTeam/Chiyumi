@@ -2,7 +2,8 @@ const { Events, ActivityType } = require("discord.js");
 const { nya } = require("../utils/nya");
 const { syncDataToSheets } = require("../utils/googleSheets");
 const { checkExpiredProfiles } = require("../utils/premium");
-const { loadLinks: loadMaishiftLinks } = require("../utils/maishiftLinks");
+const { maishiftLinks, chunisupportLinks } = require("../utils/gameLinks");
+const { isChunisupportConfigured } = require("../utils/chunisupport");
 const { isMaishiftConfigured } = require("../utils/maishift");
 const { updateDailyPrices } = require("../utils/stocks");
 const { applyDailyInterest } = require("../utils/bank");
@@ -137,9 +138,15 @@ module.exports = {
 
     // 마이마이 DX: /전적검색 버튼을 누르자마자 핸들 입력 창을 띄울지 정하려고 maishift 연결 목록을 메모리에 둔다.
     if (isMaishiftConfigured()) {
-      const runMaishiftLinks = () => loadMaishiftLinks(true).catch((err) => console.error("[maishift] 연결 목록 읽기 실패:", err.message));
+      const runMaishiftLinks = () => maishiftLinks.loadLinks(true).catch((err) => console.error("[maishift] 연결 목록 읽기 실패:", err.message));
       runMaishiftLinks();
       setInterval(runMaishiftLinks, 60 * 1000);
+    }
+    // 츄니즘: 같은 이유로 ChuniSupport 연결 목록을 메모리에 둔다.
+    if (isChunisupportConfigured()) {
+      const runChuniLinks = () => chunisupportLinks.loadLinks(true).catch((err) => console.error("[ChuniSupport] 연결 목록 읽기 실패:", err.message));
+      runChuniLinks();
+      setInterval(runChuniLinks, 60 * 1000);
     }
 
     checkAllStreams(client).catch(() => {});

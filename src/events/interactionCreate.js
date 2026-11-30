@@ -101,6 +101,7 @@ const {
   handleValorantComponent,
 } = require("../utils/valorantStats");
 const { USER_ID: MAI_USER_SELECT_ID, handleMaimaiButton, handleMaimaiComponent } = require("../utils/maimaiStats");
+const { CHU_MODAL_ID, USER_ID: CHU_USER_SELECT_ID, handleChunithmButton, handleChunithmModal, handleChunithmComponent } = require("../utils/chunithmStats");
 const { CATEGORY_SELECT_ID: STATS_CATEGORY_ID, handleCategorySelect: handleStatsCategorySelect } = require("../commands/stats");
 const { buildWordChainEmbed, buildWordChainRow } = require("../commands/wordchain");
 const {
@@ -1762,9 +1763,13 @@ module.exports = {
     }
 
     if (interaction.isUserSelectMenu()) {
-      // 전적검색 마이마이 DX 「다른 멤버의 기록 보기」
+      // 전적검색 마이마이 DX·츄니즘 「다른 멤버의 기록 보기」
       if (interaction.customId === MAI_USER_SELECT_ID) {
         await safeHandle(interaction, () => handleMaimaiComponent(interaction));
+        return;
+      }
+      if (interaction.customId === CHU_USER_SELECT_ID) {
+        await safeHandle(interaction, () => handleChunithmComponent(interaction));
         return;
       }
       await safeHandle(interaction, () => handleTicketAddUserSelect(interaction));
@@ -2228,6 +2233,7 @@ async function handleStringSelect(interaction) {
   }
   if (await handleValorantComponent(interaction)) return;
   if (await handleMaimaiComponent(interaction)) return;
+  if (await handleChunithmComponent(interaction)) return;
   if (await handleLolComponent(interaction)) return;
 
   if (interaction.customId.startsWith(YUMI_CHANNEL_PREFIX)) {
@@ -3315,9 +3321,14 @@ async function handleButton(interaction) {
       await showValorantStatsModal(interaction);
     }
 
-    // 마이마이 DX: maishift를 연결했으면 내 기록, 아니면 핸들 입력 창
+    // 마이마이 DX: maishift를 연결했으면 내 기록, 아니면 「maishift로 연결」 안내
     if (action === "maimaidx") {
       await handleMaimaiButton(interaction);
+    }
+
+    // 츄니즘: ChuniSupport를 연결했으면 내 기록, 아니면 유저명 입력 창
+    if (action === "chunithm") {
+      await handleChunithmButton(interaction);
     }
 
     return;
@@ -3326,6 +3337,7 @@ async function handleButton(interaction) {
   // 전적검색 목록·상세의 버튼(필터, 이전/다음, 목록으로, 공유, 마이마이 새로고침·연결 해제)
   if (await handleValorantComponent(interaction)) return;
   if (await handleMaimaiComponent(interaction)) return;
+  if (await handleChunithmComponent(interaction)) return;
   if (await handleLolComponent(interaction)) return;
 
   if (interaction.customId.startsWith(RANK_PAGE_PREFIX)) {
@@ -4489,6 +4501,11 @@ async function handleModalSubmit(interaction) {
     const game = rest.slice(0, lastColon);
     const riskMult = parseInt(rest.slice(lastColon + 1)) || 1;
     await handleGambleModal(interaction, game, riskMult);
+    return;
+  }
+
+  if (interaction.customId === CHU_MODAL_ID) {
+    await handleChunithmModal(interaction);
     return;
   }
 

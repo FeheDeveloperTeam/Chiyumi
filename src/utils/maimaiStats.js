@@ -1,13 +1,14 @@
 // /전적검색 → 아케이드 게임(SEGA) → 마이마이 DX: maishift(maimai.shiftpsh.com) 기록.
-//   처음엔 「maishift로 연결」(fehe.dev가 maishift 로그인으로 본인 확인) → 연결하면 레이팅 대상곡(신곡 15·구곡 35) 카드 이미지(maimaiCard.js) → 드롭다운으로 곡 상세(같은 메시지 안에서 전환) → 채널에 공유.
+//   처음엔 「maishift로 연결」(fehe.dev가 maishift 로그인으로 본인 확인) → 연결하면 레이팅 대상곡(신곡 15·구곡 35) 카드 이미지(arcadeCard.js) → 드롭다운으로 곡 상세(같은 메시지 안에서 전환) → 채널에 공유.
 //   아래에서 다른 멤버의 기록을 보거나, 새로고침·연결 해제를 할 수 있다.
 // 화면 부품과 이전 메시지 정리는 statsUi.js를 롤·발로란트 전적검색과 함께 쓴다.
 const { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, UserSelectMenuBuilder } = require("discord.js");
-const { renderSummary, renderFrame } = require("./maimaiCard");
+const { renderSummary, renderFrame, plateOf, nextStepText } = require("./arcadeCard");
 const { nya } = require("./nya");
 const { createSession, getSession } = require("./statsSession");
 const { MaishiftError, isMaishiftConfigured, getPlayer, makeLinkUrl, profileUrl, GUIDE_URL } = require("./maishift");
-const { loadLinks, getLinkedHandle, removeLink } = require("./maishiftLinks");
+const { maishiftLinks } = require("./gameLinks");
+const { loadLinks, removeLink, getLinked: getLinkedHandle } = maishiftLinks;
 const { relativeTime, buildMatchPicker, buildDetailNavRow, deleteGamePicker, rememberStatsMessage } = require("./statsUi");
 
 const MAI_PREFIX = "stats-mai"; // 아래 버튼·드롭다운 ID는 모두 이걸로 시작한다
@@ -80,14 +81,95 @@ const frameOrder = (session, frame) => session.entries.map((e, i) => (e.frame ==
 const FRAME_NAME = { new: "신곡 15", old: "구곡 35" };
 const FRAME_BUTTON = { new: "📋 신곡 15 (최신 버전)", old: "📋 구곡 35 (이전 버전)" };
 
-// 카드 이미지(maimaiCard.js): 요약 카드 / 신곡 목록 / 구곡 목록. 한 화면 안에서는 다시 그리지 않게 세션에 둔다.
+// ---- 카드에 넣을 값(arcadeCard.js가 그린다). 레이팅 틀은 구간마다 다른 치유미 자체 디자인.
+const MAIMAI_PLATES = [
+  { min: 15000, name: "무지개", kind: "rainbow" },
+  { min: 14500, name: "백금", kind: "metal", colors: ["#f4fbff", "#b9dcf2", "#eef8ff", "#8fb8d6"], edge: "#e6f6ff", text: "#123047" },
+  { min: 14000, name: "금", kind: "metal", colors: ["#fff3b0", "#e6b422", "#fff0a0", "#b8860b"], edge: "#fff6c8", text: "#3d2a00" },
+  { min: 13000, name: "은", kind: "metal", colors: ["#f7f9fc", "#b8c0cc", "#eef1f6", "#8e97a6"], edge: "#ffffff", text: "#1f2733" },
+  { min: 12000, name: "동", kind: "metal", colors: ["#f3c49a", "#b46a3c", "#e8b183", "#7d4320"], edge: "#ffd8b5", text: "#2e1406" },
+  { min: 10000, name: "보라", kind: "flat", colors: ["#c48bff", "#7b3fe0"], text: "#ffffff" },
+  { min: 7000, name: "빨강", kind: "flat", colors: ["#ff8a8a", "#e0303f"], text: "#ffffff" },
+  { min: 4000, name: "노랑", kind: "flat", colors: ["#ffe680", "#f0b400"], text: "#3a2a00" },
+  { min: 2000, name: "초록", kind: "flat", colors: ["#8cf0a8", "#22a64a"], text: "#ffffff" },
+  { min: 1000, name: "파랑", kind: "flat", colors: ["#8cc6ff", "#2f7be8"], text: "#ffffff" },
+  { min: 0, name: "흰색", kind: "flat", colors: ["#ffffff", "#d6dbe6"], text: "#2a2f3c" },
+];
+const DIFF_COLOR = { BASIC: "#45c124", ADVANCED: "#f5b50a", EXPERT: "#ff5a66", MASTER: "#a05cdf", RE_MASTER: "#d8b8ff" };
+const COMBO_COLOR = { "AP+": "#ffb300", AP: "#ffb300", "FC+": "#3ccf6e", FC: "#3ccf6e" };
+const SYNC_COLOR = { "FDX+": "#3ab8ff", FDX: "#3ab8ff", "FS+": "#7ad0ff", FS: "#7ad0ff", SYNC: "#6b7389" };
+const DAN_NAME = {
+  ...Object.fromEntries(["初", "二", "三", "四", "五", "六", "七", "八", "九", "十"].flatMap((n, i) => [[`DAN_${i + 1}`, `${n}段`], [`SHIN_DAN_${i + 1}`, `真${n}段`]])),
+  SHIN_KAIDEN: "真皆伝",
+  URA_KAIDEN: "裏皆伝",
+};
+const SOURCE = "maishift(maimai.shiftpsh.com)";
+const num = (v) => v.toLocaleString("ko-KR");
+const sumOf = (list) => list.reduce((a, e) => a + (e.rating || 0), 0);
+
+function summaryCard(session) {
+  const p = session.player.profile.profile || {};
+  const rating = p.rating ?? 0;
+  const fresh = session.entries.filter((e) => e.frame === "new");
+  const old = session.entries.filter((e) => e.frame === "old");
+  const all = [...fresh, ...old];
+  const minOf = (list) => (list.length ? Math.min(...list.map((e) => e.rating || 0)) : 0);
+  const count = (fn) => all.filter(fn).length;
+  return renderSummary({
+    gameLabel: "maimai DX",
+    accent: "#3cc8e6",
+    name: String(p.name || session.handle).normalize("NFKC"),
+    title: p.title?.text ? { text: p.title.text, tier: p.title.tier } : null,
+    chips: [DAN_NAME[p.courseRank], p.classRank].filter(Boolean),
+    meta: [p.playCount?.total != null ? `플레이 ${num(p.playCount.total)}회` : "", p.syncedAt ? `${relativeTime(p.syncedAt)} 갱신` : ""].filter(Boolean).join("  ·  "),
+    plate: plateOf(MAIMAI_PLATES, rating),
+    ratingText: num(rating),
+    nextText: nextStepText(MAIMAI_PLATES, rating, num),
+    tiles: [
+      { label: `신곡 ${fresh.length}곡 (최신 버전) 합`, value: num(sumOf(fresh)), sub: `대상곡 최저 레이트 ${minOf(fresh)}` },
+      { label: `구곡 ${old.length}곡 (이전 버전) 합`, value: num(sumOf(old)), sub: `대상곡 최저 레이트 ${minOf(old)}` },
+      { label: "대상곡 SSS+", value: `${count((e) => e.grade === "SSS+")} / ${all.length}`, sub: `SSS 이상 ${count((e) => e.grade.startsWith("SSS"))}곡` },
+      {
+        label: "대상곡 AP · FC",
+        value: `${count((e) => e.combo.startsWith("AP"))} · ${count((e) => e.combo.startsWith("FC") || e.combo.startsWith("AP"))}`,
+        sub: "AP 곡 · FC 이상 곡",
+      },
+    ],
+    source: SOURCE,
+    footerRight: `Chiyumi · maishift @${session.handle}`,
+  });
+}
+
+function frameCard(session, frame) {
+  const p = session.player.profile.profile || {};
+  const rating = p.rating ?? 0;
+  const list = session.entries.filter((e) => e.frame === frame);
+  return renderFrame({
+    heading: frame === "new" ? `신곡 ${list.length} · 최신 버전 레이팅 대상곡` : `구곡 ${list.length} · 이전 버전 레이팅 대상곡`,
+    subtitle: `${String(p.name || session.handle).normalize("NFKC")} · 레이트 합 ${num(sumOf(list))} · ? = 상수 추정`,
+    cells: list.map((e) => ({
+      color: DIFF_COLOR[e.diffKey],
+      rank: e.rank,
+      ratingText: String(e.rating),
+      title: e.title,
+      diffLabel: levelText(e),
+      scoreText: `${e.achievement.toFixed(4)}%`,
+      grade: e.grade,
+      badges: [
+        e.combo ? { text: e.combo, color: COMBO_COLOR[e.combo] ?? "#888" } : null,
+        e.sync ? { text: e.sync, color: SYNC_COLOR[e.sync] ?? "#888", fg: e.sync === "SYNC" ? "#f2f3f7" : "#0b1a2a" } : null,
+      ].filter(Boolean),
+    })),
+    plate: plateOf(MAIMAI_PLATES, rating),
+    ratingText: num(rating),
+    source: SOURCE,
+    footerRight: `Chiyumi · maishift @${session.handle}`,
+  });
+}
+
 const cardName = (kind) => `maimai-${kind}.png`;
 function cardFile(session, kind) {
-  if (!session.cards[kind]) {
-    const p = session.player.profile.profile || {};
-    const args = { profile: p, handle: session.handle, entries: session.entries, updatedText: relativeTime(p.syncedAt) };
-    session.cards[kind] = kind === "summary" ? renderSummary(args) : renderFrame({ ...args, frame: kind });
-  }
+  if (!session.cards[kind]) session.cards[kind] = kind === "summary" ? summaryCard(session) : frameCard(session, kind);
   return new AttachmentBuilder(session.cards[kind], { name: cardName(kind) });
 }
 
