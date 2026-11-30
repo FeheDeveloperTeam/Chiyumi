@@ -78,6 +78,7 @@ const levelText = (e) => (e.constant != null ? `${e.diff} ${e.constant.toFixed(1
 const scoreText = (e) => [`${e.achievement.toFixed(4)}%`, e.grade, e.combo, e.sync].filter(Boolean).join(" ");
 const frameOrder = (session, frame) => session.entries.map((e, i) => (e.frame === frame ? i : -1)).filter((i) => i >= 0);
 const FRAME_NAME = { new: "신곡 15", old: "구곡 35" };
+const FRAME_BUTTON = { new: "📋 신곡 15 (최신 버전)", old: "📋 구곡 35 (이전 버전)" };
 
 // 카드 이미지(maimaiCard.js): 요약 카드 / 신곡 목록 / 구곡 목록. 한 화면 안에서는 다시 그리지 않게 세션에 둔다.
 const cardName = (kind) => `maimai-${kind}.png`;
@@ -90,11 +91,25 @@ function cardFile(session, kind) {
   return new AttachmentBuilder(session.cards[kind], { name: cardName(kind) });
 }
 
-function cardEmbed(session, kind) {
-  return new EmbedBuilder()
+// 신곡·구곡이 무슨 뜻인지 화면마다 짧게 적어 둔다.
+const CARD_HELP = {
+  summary: [
+    "레이팅 = **신곡 15곡** + **구곡 35곡**의 레이트 합",
+    "📋 **신곡 15** — 지금 버전(최신)에 나온 곡 중 레이트가 높은 15곡",
+    "📋 **구곡 35** — 그 이전 버전 곡 중 레이트가 높은 35곡",
+    "아래 버튼을 누르면 곡 목록을 볼 수 있어요.",
+  ].join("\n"),
+  new: "지금 버전(최신)에 나온 곡 중 레이트가 높은 **15곡**이에요. 이 15곡의 레이트 합이 레이팅에 들어가요. 곡을 고르면 자세히 볼 수 있어요.",
+  old: "그 이전 버전 곡 중 레이트가 높은 **35곡**이에요. 이 35곡의 레이트 합이 레이팅에 들어가요. 곡을 고르면 자세히 볼 수 있어요.",
+};
+
+function cardEmbed(session, kind, { help = true } = {}) {
+  const embed = new EmbedBuilder()
     .setAuthor({ name: `마이마이 DX · ${session.ownerName}`, url: profileUrl(session.handle) })
     .setColor(COLOR)
     .setImage(`attachment://${cardName(kind)}`);
+  if (help) embed.setDescription(CARD_HELP[kind]);
+  return embed;
 }
 
 const viewButton = (sessionId, kind, label, style = ButtonStyle.Secondary) =>
@@ -122,7 +137,7 @@ function manageRow(session) {
 // ---- 처음 화면: 요약 카드 + 버튼 한 줄(신곡·구곡 목록, 공유, 새로고침)
 function buildSummaryView(sessionId, session) {
   session.view = "summary";
-  const main = [viewButton(sessionId, "new", "📋 신곡 15", ButtonStyle.Primary), viewButton(sessionId, "old", "📋 구곡 35", ButtonStyle.Primary), shareButton(sessionId, "summary")];
+  const main = [viewButton(sessionId, "new", FRAME_BUTTON.new, ButtonStyle.Primary), viewButton(sessionId, "old", FRAME_BUTTON.old, ButtonStyle.Primary), shareButton(sessionId, "summary")];
   if (session.isOwn) main.push(new ButtonBuilder().setCustomId(REFRESH_ID).setLabel("🔄 새로고침").setStyle(ButtonStyle.Secondary));
   return {
     embeds: [cardEmbed(session, "summary")],
@@ -155,7 +170,7 @@ function buildFrameView(sessionId, session, frame) {
       ...pickers,
       new ActionRowBuilder().addComponents(
         viewButton(sessionId, "summary", "◀ 요약으로"),
-        viewButton(sessionId, other, `📋 ${FRAME_NAME[other]}`),
+        viewButton(sessionId, other, FRAME_BUTTON[other]),
         shareButton(sessionId, frame, "📢 이 목록 공유"),
       ),
     ],
@@ -380,7 +395,7 @@ async function handleMaimaiComponent(interaction) {
   if (prefix === SHARE_PREFIX && ["summary", "new", "old"].includes(arg)) {
     await interaction.reply({
       content: `📢 <@${interaction.user.id}>님이 공유한 마이마이 DX ${arg === "summary" ? "기록" : `${FRAME_NAME[arg]} 레이팅 대상곡`}`,
-      embeds: [cardEmbed(session, arg)],
+      embeds: [cardEmbed(session, arg, { help: false })], // 공유 글에는 설명 없이 카드만
       files: [cardFile(session, arg)],
       allowedMentions: { parse: [] },
     });

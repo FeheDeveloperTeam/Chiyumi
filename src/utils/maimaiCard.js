@@ -276,8 +276,8 @@ function renderSummary({ profile, handle, entries, updatedText }) {
   const count = (fn) => all.filter(fn).length;
   const tileW = (W - PAD * 2 - 16 * 3) / 4;
   const ty = 262;
-  statTile(ctx, PAD, ty, tileW, 112, `신곡 ${fresh.length}곡 레이트 합`, sumOf(fresh).toLocaleString("ko-KR"), `커트라인 ${minOf(fresh)}`);
-  statTile(ctx, PAD + (tileW + 16), ty, tileW, 112, `구곡 ${old.length}곡 레이트 합`, sumOf(old).toLocaleString("ko-KR"), `커트라인 ${minOf(old)}`);
+  statTile(ctx, PAD, ty, tileW, 112, `신곡 ${fresh.length}곡 (최신 버전) 합`, sumOf(fresh).toLocaleString("ko-KR"), `대상곡 최저 레이트 ${minOf(fresh)}`);
+  statTile(ctx, PAD + (tileW + 16), ty, tileW, 112, `구곡 ${old.length}곡 (이전 버전) 합`, sumOf(old).toLocaleString("ko-KR"), `대상곡 최저 레이트 ${minOf(old)}`);
   statTile(ctx, PAD + (tileW + 16) * 2, ty, tileW, 112, "대상곡 SSS+", `${count((e) => e.grade === "SSS+")} / ${all.length}`, `SSS 이상 ${count((e) => e.grade.startsWith("SSS"))}곡`);
   statTile(
     ctx,
@@ -297,7 +297,7 @@ function renderSummary({ profile, handle, entries, updatedText }) {
 // ---- 목록 카드: 신곡 15 또는 구곡 35만 크게
 function renderFrame({ profile, handle, entries, frame }) {
   const list = entries.filter((e) => e.frame === frame);
-  const label = frame === "new" ? `신곡 ${list.length}` : `구곡 ${list.length}`;
+  const label = frame === "new" ? `신곡 ${list.length} · 최신 버전` : `구곡 ${list.length} · 이전 버전`;
   const top = 96;
   const H = top + Math.ceil(list.length / COLS) * (CELL_H + GAP) + 50;
   const canvas = createCanvas(W, H);
