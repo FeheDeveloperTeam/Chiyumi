@@ -221,6 +221,7 @@ function buildSummaryView(sessionId, session) {
   const main = [viewButton(sessionId, "best", FRAME_BUTTON.best, ButtonStyle.Primary), viewButton(sessionId, "new", FRAME_BUTTON.new, ButtonStyle.Primary), shareButton(sessionId, "summary")];
   if (session.isOwn) main.push(new ButtonBuilder().setCustomId(REFRESH_ID).setLabel("🔄 새로고침").setStyle(ButtonStyle.Secondary));
   return {
+    content: null, // 연결 안내 같은 이전 글을 지운다(수정할 때 content를 빼면 디스코드가 그대로 둠)
     embeds: [cardEmbed(session, "summary")],
     files: [cardFile(session, "summary")],
     attachments: [],
@@ -242,6 +243,7 @@ function buildFrameView(sessionId, session, frame) {
   ].filter(Boolean);
   const other = frame === "best" ? "new" : "best";
   return {
+    content: null,
     embeds: [cardEmbed(session, frame)],
     files: [cardFile(session, frame)],
     attachments: [],
@@ -275,6 +277,7 @@ function buildDetailEmbed(session, e) {
 
 function buildDetailView(sessionId, session, index) {
   return {
+    content: null,
     embeds: [buildDetailEmbed(session, session.entries[index])],
     files: [],
     attachments: [],
@@ -298,7 +301,7 @@ async function buildPlayerView(username, { ownerName, isOwn, force = false, noti
   const { rating, player } = await getPlayer(username, { force });
   const session = { kind: "chunithm", username, ownerName, isOwn, player, frames: rating, entries: toEntries(rating), cards: {}, view: "summary" };
   const sessionId = createSession(session);
-  return { content: notice, ...buildSummaryView(sessionId, session) };
+  return { ...buildSummaryView(sessionId, session), content: notice };
 }
 
 const displayName = (interaction) => interaction.member?.displayName || interaction.user.globalName || interaction.user.username;
