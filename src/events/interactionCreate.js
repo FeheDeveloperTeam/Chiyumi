@@ -110,7 +110,9 @@ const {
   removeAlert,
   extractChannelId,
   isDuplicate,
-  buildNotificationContent,
+  buildLiveMessage,
+  checkIsLive,
+  withCheckedImage,
   buildUploadNotificationContent,
   resolveYouTubeChannelId,
   updateAlert,
@@ -118,6 +120,7 @@ const {
   pendingEdits,
 } = require("../utils/streamAlert");
 const { buildStreamAlertPage, buildPlatformButtons, PLATFORM_LABELS } = require("../commands/streamAlert");
+const { handleStreamAlertCard, isStreamAlertCardId } = require("../utils/streamAlertCard");
 const { buildMarketEmbed, buildPortfolioEmbed, buildStockRow } = require("../commands/stock");
 const { buildGambleEmbed, buildGambleRow } = require("../commands/gamble");
 const { buildBankEmbed, buildBankRow } = require("../commands/bank");
@@ -2037,18 +2040,37 @@ async function handleStreamAlertTestButton(interaction) {
     return;
   }
 
-  const testContent =
-    alert.platform === "youtube_upload"
-      ? buildUploadNotificationContent(alert, { videoId: "dQw4w9WgXcQ", title: "테스트 영상 제목" })
-      : buildNotificationContent(alert, { title: "테스트 방송 제목" });
+  // 라이브 알림은 지금 채널 정보(프로필·카테고리·태그 등)를 읽어 실제 알림과 같은 모양으로 보낸다.
+  // 읽는 데 몇 초 걸릴 수 있어 응답부터 미룬다.
+  await interaction.deferUpdate();
+  let message;
+  if (alert.platform === "youtube_upload") {
+    message = { content: buildUploadNotificationContent(alert, { videoId: "dQw4w9WgXcQ", title: "테스트 영상 제목" }) };
+  } else {
+    const info = await checkIsLive(alert).catch(() => null);
+    const title = info?.live && info.title ? info.title : "테스트 방송 제목";
+    message = buildLiveMessage(alert, await withCheckedImage({ ...(info ?? {}), title }));
+  }
   // 테스트라서 @everyone/@here가 실제로 울리지 않게 하고, 재전송돼도 한 번만 올라가게 nonce를 붙인다.
-  await channel.send({
-    content: `${testContent}\n-# 🧪 테스트 알림이라 멘션은 울리지 않습니다`,
-    allowedMentions: { parse: [] },
-    nonce: `t${Date.now()}`,
-    enforceNonce: true,
-  });
-  await interaction.update({
+  try {
+    await channel.send({
+      ...message,
+      content: `${message.content}\n-# 🧪 테스트 알림이라 멘션은 울리지 않습니다`,
+      allowedMentions: { parse: [] },
+      nonce: `t${Date.now()}`,
+      enforceNonce: true,
+    });
+  } catch (err) {
+    console.error("[방송알림] 테스트 알림 전송 실패:", err?.message ?? err);
+    await interaction.editReply({
+      ...buildStreamAlertPage(alerts, alertIndex),
+      content:
+        nya(`<#${alert.notifChannelId}>에 알림을 보내지 못했습니다. 치유미에게 그 채널의 메시지 보내기·링크 첨부 권한이 있는지 확인해주세요.`) +
+        "\n(오류 코드: STREAM-005)",
+    });
+    return;
+  }
+  await interaction.editReply({
     ...buildStreamAlertPage(alerts, alertIndex),
     content: nya(`<#${alert.notifChannelId}>에 테스트 알림을 전송했습니다`),
   });
@@ -2540,6 +2562,11 @@ async function handleButton(interaction) {
       return;
     }
     await handleWarnCfgButton(interaction);
+    return;
+  }
+
+  if (isStreamAlertCardId(interaction.customId)) {
+    await handleStreamAlertCard(interaction);
     return;
   }
 
@@ -4406,6 +4433,11 @@ async function handleModalSubmit(interaction) {
 
   if (interaction.customId === STREAMALERT_EDIT_MODAL_ID) {
     await handleStreamAlertEditModal(interaction);
+    return;
+  }
+
+  if (isStreamAlertCardId(interaction.customId)) {
+    await handleStreamAlertCard(interaction);
     return;
   }
 

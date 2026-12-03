@@ -295,7 +295,11 @@ async function checkYouTubeLive(channelId) {
       html.includes('"isLiveNow":true') ||
       html.includes('"hlsManifestUrl"') ||
       (html.includes('"isLive":true') && !html.includes('"isUpcoming":true'));
-    if (live) return { live: true, title: await getLiveTitle(html), streamId: getLiveVideoId(html) };
+    if (live) {
+      const streamId = getLiveVideoId(html);
+      const image = streamId ? `https://i.ytimg.com/vi/${streamId}/hqdefault_live.jpg` : "";
+      return { live: true, title: await getLiveTitle(html), streamId, image };
+    }
     // 채널 페이지(방송 없음)나 예약 방송 페이지가 제대로 왔을 때만 꺼짐으로 본다.
     return html.includes("ytInitialData") ? { live: false } : null;
   } catch {
@@ -313,7 +317,20 @@ async function checkChzzkLive(channelId) {
     if (!res.ok) return null;
     const json = await res.json();
     if (json.code !== 200) return null;
-    return { live: json.content?.status === "OPEN", title: json.content?.liveTitle ?? "", streamId: String(json.content?.liveId ?? "") };
+    const c = json.content ?? {};
+    const live = c.status === "OPEN";
+    return {
+      live,
+      title: c.liveTitle ?? "",
+      streamId: String(c.liveId ?? ""),
+      // 알림 카드용: 채널 프로필·카테고리·태그·방송 화면·시작 시각(openDate는 한국 시각 문자열)
+      channelName: c.channel?.channelName ?? "",
+      profileImage: c.channel?.channelImageUrl ?? "",
+      category: c.liveCategoryValue ?? "",
+      tags: Array.isArray(c.tags) ? c.tags : [],
+      image: live && !c.adult ? (c.liveImageUrl ?? c.defaultThumbnailImageUrl ?? "").replace("{type}", "720") : "",
+      openedAt: live && c.openDate ? new Date(`${c.openDate.replace(" ", "T")}+09:00`) : null,
+    };
   } catch {
     return null;
   }
@@ -328,7 +345,16 @@ async function checkSoopLive(userId) {
     if (!res.ok) return null;
     const json = await res.json();
     if (!json.station) return null; // {"code":9000} 없는 방송국 등
-    return { live: Boolean(json.broad?.broad_no), title: json.broad?.broad_title ?? "", streamId: String(json.broad?.broad_no ?? "") };
+    const broadNo = json.broad?.broad_no;
+    const profile = json.profile_image ?? "";
+    return {
+      live: Boolean(broadNo),
+      title: json.broad?.broad_title ?? "",
+      streamId: String(broadNo ?? ""),
+      channelName: json.station?.user_nick ?? "",
+      profileImage: profile.startsWith("//") ? `https:${profile}` : profile,
+      image: broadNo && !json.broad?.broad_grade ? `https://liveimg.sooplive.co.kr/m/${broadNo}` : "",
+    };
   } catch {
     return null;
   }
@@ -382,31 +408,61 @@ async function checkIsLive(alert) {
 // 방송이 잠깐 끊겼다 다시 켜질 때 "방송 시작" 알림이 또 가지 않게, 이만큼 연속으로 꺼져 있어야 끝난 것으로 본다(5분 간격 → 10분).
 const OFFLINE_CONFIRM_CHECKS = 2;
 
+// 방송 링크는 저장된 채널 ID로 만든다(입력한 링크는 https://가 빠져 있을 수 있어 버튼 링크로 못 쓴다).
 function buildLiveUrl(alert) {
-  if (alert.platform === "youtube") {
-    return alert.channelId.startsWith("@")
-      ? `https://www.youtube.com/${alert.channelId}/live`
-      : `https://www.youtube.com/channel/${alert.channelId}/live`;
+  switch (alert.platform) {
+    case "youtube":
+      return alert.channelId.startsWith("@")
+        ? `https://www.youtube.com/${alert.channelId}/live`
+        : `https://www.youtube.com/channel/${alert.channelId}/live`;
+    case "chzzk":
+      return `https://chzzk.naver.com/live/${alert.channelId}`;
+    case "soop":
+      return `https://play.sooplive.co.kr/${alert.channelId}`;
+    default:
+      return alert.channelLink;
   }
-  return alert.channelLink;
 }
 
 // 라이브 알림 문구: {name} 채널명, {title} 방송 제목, {url} 방송 링크.
 // {url}을 안 쓰면 링크를 맨 뒤에 붙인다(디스코드가 링크 아래에 방송 제목이 담긴 카드를 자동으로 보여 준다).
 // {title}은 쓴 사람만 문구 안에 넣는다(카드에 제목이 이미 나오므로 따로 붙이지 않는다).
-function buildNotificationContent(alert, info = {}) {
+// 카드로 보낼 때(card: true)는 링크를 붙이지 않는다(카드 제목과 버튼이 링크다). {url}을 쓴 문구는 <링크>로 넣어
+// 디스코드가 카드 위에 링크 미리보기를 또 만들지 않게 한다.
+function buildNotificationContent(alert, info = {}, { card = false } = {}) {
   const liveUrl = buildLiveUrl(alert);
   const parts = [];
   if (alert.mention !== "none") parts.push(`@${alert.mention}`);
   const text = (alert.customText || "{name}님이 방송을 시작했습니다! 🎉")
     .replace(/{name}/g, alert.channelName)
     .replace(/{title}/g, info.title || "방송")
-    .replace(/{url}/g, liveUrl);
+    .replace(/{url}/g, card ? `<${liveUrl}>` : liveUrl);
   parts.push(text);
-  if (!alert.customText?.includes("{url}")) {
+  if (!card && !alert.customText?.includes("{url}")) {
     parts.push(liveUrl);
   }
   return parts.join("\n");
+}
+
+// 라이브 알림 메시지 전체: 카드를 켠 알림이면 문구 + 카드 + 바로가기 버튼, 끈 알림이면 예전처럼 글과 링크만.
+function buildLiveMessage(alert, info = {}) {
+  const { cardSettings, buildLiveCard } = require("./streamAlertCard");
+  if (!cardSettings(alert).enabled) return { content: buildNotificationContent(alert, info) };
+  return {
+    content: buildNotificationContent(alert, info, { card: true }),
+    ...buildLiveCard(alert, info, buildLiveUrl(alert)),
+  };
+}
+
+// 막 켠 방송은 방송 화면 이미지가 아직 없을 수 있다. 열리지 않는 이미지는 빼고 보낸다(깨진 그림 방지).
+async function withCheckedImage(info) {
+  if (!info?.image) return info;
+  try {
+    const res = await fetchWithTimeout(info.image, { method: "HEAD", headers: { "User-Agent": "Mozilla/5.0" } });
+    return res.ok ? info : { ...info, image: "" };
+  } catch {
+    return { ...info, image: "" };
+  }
 }
 
 // 알림 전송. 디스코드 응답이 15초 안에 안 오면 discord.js가 같은 요청을 최대 3번 다시 보내는데,
@@ -414,11 +470,12 @@ function buildNotificationContent(alert, info = {}) {
 // nonce + enforceNonce를 주면 디스코드가 몇 분 안에 같은 nonce로 온 요청을 새 메시지로 만들지 않는다.
 // 같은 알림·같은 영상이면 nonce도 같게 만들어, 확인이 겹쳐 돌아도 한 번만 올라가게 한다.
 // key는 "알림 ID + 영상/방송 ID"라 같은 알림이면 늘 같다. 이미 보낸 key면 보내지 않고, 보내기 전에 먼저 기록한다.
-function sendAlertOnce(channel, content, key) {
+function sendAlertOnce(channel, message, key) {
   if (wasSent(key)) return Promise.resolve(null);
   markSent(key);
   const nonce = crypto.createHash("sha1").update(key).digest("base64url").slice(0, 25);
-  return channel.send({ content, nonce, enforceNonce: true });
+  const payload = typeof message === "string" ? { content: message } : message;
+  return channel.send({ ...payload, nonce, enforceNonce: true });
 }
 
 let checking = false;
@@ -539,7 +596,7 @@ async function checkAllStreamsOnce(client) {
               const guild = client.guilds.cache.get(guildId);
               const channel = guild?.channels.cache.get(alert.notifChannelId);
               if (channel?.isTextBased()) {
-                await sendAlertOnce(channel, buildNotificationContent(alert, result), `${alert.id}:live:${result.streamId || Math.floor(Date.now() / 600_000)}`);
+                await sendAlertOnce(channel, buildLiveMessage(alert, await withCheckedImage(result)),`${alert.id}:live:${result.streamId || Math.floor(Date.now() / 600_000)}`);
               }
             }
             if (alert.offlineChecks) updateAlert(guildId, alert.id, { offlineChecks: 0 });
@@ -566,6 +623,9 @@ module.exports = {
   isDuplicate,
   checkIsLive,
   buildNotificationContent,
+  buildLiveMessage,
+  buildLiveUrl,
+  withCheckedImage,
   buildUploadNotificationContent,
   checkAllStreams,
   resolveYouTubeChannelId,

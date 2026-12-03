@@ -8,6 +8,7 @@ const {
 } = require("discord.js");
 const { nya } = require("../utils/nya");
 const { getGuildAlerts } = require("../utils/streamAlert");
+const { VIEW_PREFIX: CARD_VIEW_PREFIX, cardSettings } = require("../utils/streamAlertCard");
 
 const PLATFORM_LABELS = {
   youtube: "유튜브 라이브",
@@ -22,6 +23,7 @@ function alertDisplayName(alert) {
 }
 
 function buildAlertDetailEmbed(alert, index, total) {
+  const card = cardSettings(alert);
   return new EmbedBuilder()
     .setTitle(`📡 방송 알림 (${index + 1} / ${total})`)
     .setColor(0x5865f2)
@@ -32,6 +34,9 @@ function buildAlertDetailEmbed(alert, index, total) {
         `**알림 채널** <#${alert.notifChannelId}>`,
         `**알림 메시지** ${alert.customText || "(기본 메시지)"}`,
         `**멘션** ${alert.mention === "none" ? "없음" : `@${alert.mention}`}`,
+        ...(card.supported
+          ? [`**알림 모양** ${card.enabled ? "카드 (방송 제목·카테고리·태그·방송 화면 + 버튼)" : "글과 링크"}`]
+          : []),
         ``,
         `📝 **알림 메시지 변수 안내**`,
         ...(alert.platform === "youtube_upload" ? [
@@ -39,7 +44,9 @@ function buildAlertDetailEmbed(alert, index, total) {
           `사용하지 않은 변수는 메시지 맨 뒤에 자동으로 붙습니다`,
         ] : [
           `\`{name}\` 채널명 · \`{title}\` 방송 제목 · \`{url}\` 방송 링크 (썸네일)`,
-          `\`{url}\` 를 넣지 않으면 링크가 메시지 맨 뒤에 자동으로 붙고, 그 아래에 방송 제목이 담긴 카드가 나옵니다`,
+          card.enabled
+            ? `알림 문구 아래에 방송 카드와 바로가기 버튼이 붙습니다. 모양은 「알림 카드」에서 바꿀 수 있습니다`
+            : `\`{url}\` 를 넣지 않으면 링크가 메시지 맨 뒤에 자동으로 붙고, 그 아래에 방송 제목이 담긴 카드가 나옵니다`,
         ]),
       ].join("\n"),
     );
@@ -102,6 +109,15 @@ function buildStreamAlertPage(alerts, index = 0) {
       .setCustomId(`streamalert:test:${alert.id}`)
       .setLabel("테스트")
       .setStyle(ButtonStyle.Secondary),
+    ...(cardSettings(alert).supported
+      ? [
+          new ButtonBuilder()
+            .setCustomId(`${CARD_VIEW_PREFIX}${alert.id}`)
+            .setLabel("알림 카드")
+            .setEmoji("🎨")
+            .setStyle(ButtonStyle.Secondary),
+        ]
+      : []),
     new ButtonBuilder()
       .setCustomId("streamalert:action:add")
       .setLabel("추가")
