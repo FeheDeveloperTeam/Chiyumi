@@ -30,6 +30,7 @@ const displayNameOf = (user, member) => member?.displayName ?? user.globalName ?
 // 입퇴장 문구를 카드용 글자로: {유저}는 이름으로, 디스코드 멘션·이모지 코드·꾸밈 기호는 읽을 수 있는 글자로
 function plainWelcomeMessage(template, { guild, user, member }) {
   return String(template ?? "")
+    .replace(/^[ \t]*(?:#{1,3}|-#|>{1,3})[ \t]+/gm, "") // 제목(#)·작은 글씨(-#)·인용(>) 표시
     .replaceAll("{유저}", displayNameOf(user, member))
     .replaceAll("{서버}", guild.name)
     .replace(/<@!?(\d+)>/g, (_, id) => {
@@ -50,16 +51,17 @@ function cardInfo({ guild, user, member, type, inviter, sample, options }) {
   const now = Date.now();
   const joinedAt = member?.joinedTimestamp ?? (sample ? now : null);
   const info = [];
-  if (options.showCreatedAt) info.push({ label: "계정 생성일", value: dateFormat.format(new Date(user.createdTimestamp)) });
-  if (options.showJoinedAt && joinedAt) info.push({ label: "서버 입장일", value: dateFormat.format(new Date(joinedAt)) });
+  if (options.showCreatedAt) info.push({ icon: "calendar", label: "계정 생성일", value: dateFormat.format(new Date(user.createdTimestamp)) });
+  if (options.showJoinedAt && joinedAt) info.push({ icon: "door", label: "서버 입장일", value: dateFormat.format(new Date(joinedAt)) });
   if (isJoin && options.showInviter) {
     const name = inviter
       ? guild.members?.cache?.get(inviter.id)?.displayName ?? inviter.globalName ?? inviter.username ?? String(inviter)
       : null;
-    info.push({ label: "초대자", value: sample ?? name ?? "알 수 없음" });
+    info.push({ icon: "mail", label: "초대자", value: sample ?? name ?? "알 수 없음" });
   }
-  if (!isJoin && options.showLeftAt) info.push({ label: "퇴장 일시", value: dateTimeFormat.format(new Date(now)) });
-  if (options.showMemberCount) info.push({ label: "현재 인원", value: `${guild.memberCount}명` });
+  if (!isJoin && options.showLeftAt) info.push({ icon: "clock", label: "퇴장 일시", value: dateTimeFormat.format(new Date(now)) });
+  // 입장 카드는 「N번째 멤버!」 스티커가 인원을 보여 주므로 칩은 퇴장 카드에만
+  if (!isJoin && options.showMemberCount) info.push({ icon: "people", label: "현재 인원", value: `${guild.memberCount}명` });
   return info;
 }
 
@@ -77,6 +79,7 @@ async function buildWelcomeCardPng({ guild, user, member = null, type, inviter =
     message: plainWelcomeMessage(getWelcomeMessage(guild.id, type), { guild, user, member }),
     info: cardInfo({ guild, user, member, type, inviter, sample: tag, options }),
     tag,
+    joinedAt: member?.joinedTimestamp ?? null,
   });
 }
 

@@ -49,8 +49,8 @@ async function buildCardView(interaction, previewType = "join") {
     )
     .addFields(
       { name: "테마", value: THEMES[card.theme]?.label ?? card.theme, inline: true },
-      { name: "입장 제목 · 문구", value: `${card.joinTitle}\n${card.joinSub}`, inline: true },
-      { name: "퇴장 제목 · 문구", value: `${card.leaveTitle}\n${card.leaveSub}`, inline: true },
+      { name: "입장 제목 · 작은 문구", value: `${card.joinTitle}\n${card.joinSub || "(작은 문구 없음)"}`, inline: true },
+      { name: "퇴장 제목 · 작은 문구", value: `${card.leaveTitle}\n${card.leaveSub || "(작은 문구 없음)"}`, inline: true },
     )
     .setImage(`attachment://${PREVIEW_FILE}`)
     .setColor(0xe1aa74);
@@ -83,25 +83,25 @@ async function buildCardView(interaction, previewType = "join") {
 
 function buildTextModal(guildId, previewType) {
   const card = getWelcomeCard(guildId);
-  const input = (id, label, value) =>
-    new ActionRowBuilder().addComponents(
-      new TextInputBuilder()
-        .setCustomId(id)
-        .setLabel(label)
-        .setStyle(TextInputStyle.Short)
-        .setRequired(false)
-        .setMaxLength(60)
-        .setValue(value)
-        .setPlaceholder("비우면 기본 문구"),
-    );
+  const input = (id, label, value, placeholder) => {
+    const field = new TextInputBuilder()
+      .setCustomId(id)
+      .setLabel(label)
+      .setStyle(TextInputStyle.Short)
+      .setRequired(false)
+      .setMaxLength(60)
+      .setPlaceholder(placeholder);
+    if (value) field.setValue(value);
+    return new ActionRowBuilder().addComponents(field);
+  };
   return new ModalBuilder()
     .setCustomId(`${MODAL_ID}${previewType}`)
     .setTitle("입퇴장 카드 문구")
     .addComponents(
-      input("joinTitle", "입장 카드 제목", card.joinTitle),
-      input("joinSub", "입장 카드 문구 ({이름} {서버} {인원})", card.joinSub),
-      input("leaveTitle", "퇴장 카드 제목", card.leaveTitle),
-      input("leaveSub", "퇴장 카드 문구 ({이름} {서버} {인원})", card.leaveSub),
+      input("joinTitle", "입장 카드 제목", card.joinTitle, "비우면 기본 제목(환영해요!)"),
+      input("joinSub", "입장 카드 작은 문구 (선택, {이름} {서버} {인원})", card.joinSub, "비우면 안 넣어요"),
+      input("leaveTitle", "퇴장 카드 제목", card.leaveTitle, "비우면 기본 제목(안녕히 가세요)"),
+      input("leaveSub", "퇴장 카드 작은 문구 (선택, {이름} {서버} {인원})", card.leaveSub, "비우면 안 넣어요"),
     );
 }
 

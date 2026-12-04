@@ -103,9 +103,9 @@ const WELCOME_CARD_THEMES = ["cream", "pink", "night", "mint"];
 const DEFAULT_WELCOME_CARD = {
   theme: "cream",
   joinTitle: "환영해요!",
-  joinSub: "{서버}의 {인원}번째 멤버예요",
+  joinSub: "",
   leaveTitle: "안녕히 가세요",
-  leaveSub: "{서버}에서 함께해 줘서 고마워요",
+  leaveSub: "",
 };
 
 const DEFAULT_JOIN_MESSAGE = "{유저}님이 {서버}에 입장했습니다";
