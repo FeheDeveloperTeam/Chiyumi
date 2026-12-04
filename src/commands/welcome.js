@@ -51,7 +51,7 @@ function buildWelcomeEmbed(guildId) {
       {
         name: "이미지 카드 (선택)",
         value: `입장: **${options.joinCard ? "켜짐" : "꺼짐"}** · 퇴장: **${options.leaveCard ? "켜짐" : "꺼짐"}** · 테마: ${THEMES[getWelcomeCard(guildId).theme]?.label ?? "크림(기본)"}
--# 켜면 지금 알림 모양은 그대로 두고 프로필·이름이 들어간 이미지 카드를 크게 붙여요`,
+-# 켜면 글·임베드 없이 이미지 카드 한 장으로 보내요(입퇴장 문구와 정보 표시도 카드 안에 들어가요)`,
       },
     )
     .setColor(0xe1aa74);

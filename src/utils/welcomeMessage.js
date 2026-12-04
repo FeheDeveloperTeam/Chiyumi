@@ -1,5 +1,6 @@
 // 입퇴장 알림 메시지 만들기(실제 입장·퇴장과 /입퇴장 테스트가 같이 쓴다)
-// 기본: 임베드(문구 + 프로필 사진 + 선택 정보). 카드를 켜면 같은 임베드에 이미지 카드를 크게 붙인다(프로필은 카드 안으로).
+// 기본: 임베드(문구 + 프로필 사진 + 선택 정보).
+// 카드를 켜면 글·임베드 없이 이미지 카드 한 장만 보낸다(입퇴장 문구와 선택 정보도 카드 안에 그림).
 const { EmbedBuilder, AttachmentBuilder } = require("discord.js");
 const { getWelcomeOptions, getWelcomeMessage, getWelcomeCard } = require("./guildConfig");
 const { formatWelcomeMessage } = require("./welcomeFormat");
@@ -7,17 +8,100 @@ const { buildWelcomeCardImage } = require("./welcomeCard");
 
 const CARD_FILE = "welcome-card.png";
 
+// 카드 날짜는 한국 시간(UTC+9, 서머타임 없음)으로 직접 쓴다(서버 Node의 ICU에 따라 「PM」으로 나오는 일이 있어서)
+const KST = 9 * 60 * 60 * 1000;
+const dateFormat = {
+  format: (date) => {
+    const d = new Date(date.getTime() + KST);
+    return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
+  },
+};
+const dateTimeFormat = {
+  format: (date) => {
+    const d = new Date(date.getTime() + KST);
+    const h = d.getUTCHours();
+    const m = String(d.getUTCMinutes()).padStart(2, "0");
+    return `${dateFormat.format(date)} ${h < 12 ? "오전" : "오후"} ${h % 12 || 12}:${m}`;
+  },
+};
+
+const displayNameOf = (user, member) => member?.displayName ?? user.globalName ?? user.username;
+
+// 입퇴장 문구를 카드용 글자로: {유저}는 이름으로, 디스코드 멘션·이모지 코드·꾸밈 기호는 읽을 수 있는 글자로
+function plainWelcomeMessage(template, { guild, user, member }) {
+  return String(template ?? "")
+    .replaceAll("{유저}", displayNameOf(user, member))
+    .replaceAll("{서버}", guild.name)
+    .replace(/<@!?(\d+)>/g, (_, id) => {
+      const m = guild.members?.cache?.get(id);
+      return `@${m?.displayName ?? (id === user.id ? displayNameOf(user, member) : "멤버")}`;
+    })
+    .replace(/<@&(\d+)>/g, (_, id) => `@${guild.roles?.cache?.get(id)?.name ?? "역할"}`)
+    .replace(/<#(\d+)>/g, (_, id) => `#${guild.channels?.cache?.get(id)?.name ?? "채널"}`)
+    .replace(/<a?:(\w+):\d+>/g, ":$1:")
+    .replace(/<t:(\d+)(?::\w)?>/g, (_, sec) => dateTimeFormat.format(new Date(Number(sec) * 1000)))
+    .replace(/\*\*|__|~~|\|\||`/g, "")
+    .replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$)/g, "$1$2");
+}
+
+// 카드 아래 정보 칩(켜 둔 정보만). sample: 테스트·미리보기일 때 초대자 자리에 넣을 말
+function cardInfo({ guild, user, member, type, inviter, sample, options }) {
+  const isJoin = type === "join";
+  const now = Date.now();
+  const joinedAt = member?.joinedTimestamp ?? (sample ? now : null);
+  const info = [];
+  if (options.showCreatedAt) info.push({ label: "계정 생성일", value: dateFormat.format(new Date(user.createdTimestamp)) });
+  if (options.showJoinedAt && joinedAt) info.push({ label: "서버 입장일", value: dateFormat.format(new Date(joinedAt)) });
+  if (isJoin && options.showInviter) {
+    const name = inviter
+      ? guild.members?.cache?.get(inviter.id)?.displayName ?? inviter.globalName ?? inviter.username ?? String(inviter)
+      : null;
+    info.push({ label: "초대자", value: sample ?? name ?? "알 수 없음" });
+  }
+  if (!isJoin && options.showLeftAt) info.push({ label: "퇴장 일시", value: dateTimeFormat.format(new Date(now)) });
+  if (options.showMemberCount) info.push({ label: "현재 인원", value: `${guild.memberCount}명` });
+  return info;
+}
+
+// 카드 이미지(PNG Buffer). tag: 왼쪽 위 표시(「테스트」·「미리보기」, 실제 알림은 없음)
+async function buildWelcomeCardPng({ guild, user, member = null, type, inviter = null, tag = null }) {
+  const options = getWelcomeOptions(guild.id);
+  return buildWelcomeCardImage({
+    type,
+    avatarUrl: (member ?? user).displayAvatarURL({ extension: "png", size: 256 }),
+    displayName: displayNameOf(user, member),
+    username: user.username,
+    guildName: guild.name,
+    memberCount: guild.memberCount,
+    card: getWelcomeCard(guild.id),
+    message: plainWelcomeMessage(getWelcomeMessage(guild.id, type), { guild, user, member }),
+    info: cardInfo({ guild, user, member, type, inviter, sample: tag, options }),
+    tag,
+  });
+}
+
 // type: "join" | "leave". member는 있으면 쓰고(서버 닉네임·입장일), 없으면 user만.
-// extra: { inviter, test }
 async function buildWelcomePayload({ guild, user, member = null, type, inviter = null, test = false }) {
   const isJoin = type === "join";
   const options = getWelcomeOptions(guild.id);
+
+  const useCard = isJoin ? options.joinCard : options.leaveCard;
+  if (useCard) {
+    try {
+      const png = await buildWelcomeCardPng({ guild, user, member, type, inviter, tag: test ? "테스트" : null });
+      return { files: [new AttachmentBuilder(png, { name: CARD_FILE })] };
+    } catch (err) {
+      // 카드를 못 그리면 평소 모양으로라도 보낸다
+      console.error("[입퇴장 카드] 그리기 실패:", err?.message ?? err);
+    }
+  }
+
   const template = getWelcomeMessage(guild.id, type);
   const description = formatWelcomeMessage(template, { user, guild }) + (test ? " *(🧪 테스트)*" : "");
-
   const embed = new EmbedBuilder()
     .setDescription(description)
     .setColor(isJoin ? 0xe1aa74 : 0xed4245)
+    .setThumbnail(user.displayAvatarURL())
     .setTimestamp();
 
   const now = Math.floor(Date.now() / 1000);
@@ -39,28 +123,7 @@ async function buildWelcomePayload({ guild, user, member = null, type, inviter =
     fields.push({ name: "👥 현재 인원", value: `${guild.memberCount}명`, inline: true });
   }
   if (fields.length) embed.addFields(fields);
-
-  const useCard = isJoin ? options.joinCard : options.leaveCard;
-  if (useCard) {
-    try {
-      const png = await buildWelcomeCardImage({
-        type,
-        avatarUrl: (member ?? user).displayAvatarURL({ extension: "png", size: 256 }),
-        displayName: member?.displayName ?? user.globalName ?? user.username,
-        username: user.username,
-        guildName: guild.name,
-        memberCount: guild.memberCount,
-        card: getWelcomeCard(guild.id),
-      });
-      embed.setImage(`attachment://${CARD_FILE}`);
-      return { embeds: [embed], files: [new AttachmentBuilder(png, { name: CARD_FILE })] };
-    } catch (err) {
-      // 카드를 못 그리면 평소 모양으로라도 보낸다
-      console.error("[입퇴장 카드] 그리기 실패:", err?.message ?? err);
-    }
-  }
-  embed.setThumbnail(user.displayAvatarURL());
   return { embeds: [embed] };
 }
 
-module.exports = { buildWelcomePayload, CARD_FILE };
+module.exports = { buildWelcomePayload, buildWelcomeCardPng, plainWelcomeMessage, CARD_FILE };

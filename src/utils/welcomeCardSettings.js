@@ -13,7 +13,8 @@ const {
 } = require("discord.js");
 const { nya } = require("./nya");
 const { getWelcomeCard, setWelcomeCard, resetWelcomeCard, getWelcomeOptions } = require("./guildConfig");
-const { buildWelcomeCardImage, THEMES } = require("./welcomeCard");
+const { THEMES } = require("./welcomeCard");
+const { buildWelcomeCardPng } = require("./welcomeMessage");
 
 const PREFIX = "welcome-card";
 const VIEW_PREFIX = "welcome-card:view:"; // + join|leave(미리보기 종류)
@@ -30,23 +31,17 @@ async function buildCardView(interaction, previewType = "join") {
   const guild = interaction.guild;
   const card = getWelcomeCard(guild.id);
   const options = getWelcomeOptions(guild.id);
-  const member = interaction.member;
+  const member = interaction.member?.displayAvatarURL ? interaction.member : null;
   const user = interaction.user;
-  const png = await buildWelcomeCardImage({
-    type: previewType,
-    avatarUrl: (member?.displayAvatarURL ? member : user).displayAvatarURL({ extension: "png", size: 256 }),
-    displayName: member?.displayName ?? user.globalName ?? user.username,
-    username: user.username,
-    guildName: guild.name,
-    memberCount: guild.memberCount,
-    card,
-  });
+  // 실제 알림과 같은 카드(입퇴장 문구·켜 둔 정보 포함), 왼쪽 위에 「미리보기」
+  const png = await buildWelcomeCardPng({ guild, user, member, type: previewType, tag: "미리보기" });
 
   const embed = new EmbedBuilder()
     .setTitle("🎨 입퇴장 카드 꾸미기")
     .setDescription(
       [
-        nya("입퇴장 알림에 붙는 이미지 카드의 테마와 문구를 바꿀 수 있습니다"),
+        nya("카드를 켜면 입퇴장 알림이 글·임베드 없이 이미지 카드 한 장으로 나갑니다(입퇴장 문구와 켜 둔 정보도 카드 안에 들어갑니다)"),
+        nya("여기서는 카드의 테마와 제목·문구를 바꿀 수 있습니다"),
         nya("카드 문구에는 {이름}(서버 닉네임), {서버}, {인원}(현재 인원)을 넣을 수 있습니다"),
         `입장 카드: **${options.joinCard ? "켜짐" : "꺼짐"}** · 퇴장 카드: **${options.leaveCard ? "켜짐" : "꺼짐"}** (켜고 끄기는 /입퇴장 첫 화면)`,
         `-# 아래는 ${previewType === "join" ? "입장" : "퇴장"} 카드 미리보기예요(내 프로필로 그림)`,
