@@ -71,7 +71,6 @@ const {
   buildRaidRows,
 } = require("../commands/censor");
 const { buildWelcomeEmbed, buildWelcomeRows } = require("../commands/welcome");
-const { formatWelcomeMessage } = require("../utils/welcomeFormat");
 const { getCommandsByCategory, buildCategoryEmbed } = require("../commands/help");
 const { buildTicketEmbed, buildTicketRow } = require("../commands/ticket");
 const { buildPetEmbed, buildPetRow, petMessageTimeouts, PET_IDLE_TIMEOUT_MS } = require("../commands/pet");
@@ -121,6 +120,8 @@ const {
 } = require("../utils/streamAlert");
 const { buildStreamAlertPage, buildPlatformButtons, PLATFORM_LABELS } = require("../commands/streamAlert");
 const { handleStreamAlertCard, isStreamAlertCardId } = require("../utils/streamAlertCard");
+const { handleWelcomeCard, isWelcomeCardId } = require("../utils/welcomeCardSettings");
+const { buildWelcomePayload } = require("../utils/welcomeMessage");
 const { buildMarketEmbed, buildPortfolioEmbed, buildStockRow } = require("../commands/stock");
 const { buildGambleEmbed, buildGambleRow } = require("../commands/gamble");
 const { buildBankEmbed, buildBankRow } = require("../commands/bank");
@@ -2248,6 +2249,10 @@ async function handleRoleSelect(interaction) {
 }
 
 async function handleStringSelect(interaction) {
+  if (isWelcomeCardId(interaction.customId)) {
+    await handleWelcomeCard(interaction);
+    return;
+  }
   // 전적검색: 게임 분야 드롭다운, "자세히 볼 경기(곡)를 고르세요" 드롭다운
   if (interaction.customId === STATS_CATEGORY_ID) {
     await handleStatsCategorySelect(interaction);
@@ -2526,6 +2531,10 @@ async function handleChannelSelect(interaction) {
 }
 
 async function handleButton(interaction) {
+  if (isWelcomeCardId(interaction.customId)) {
+    await handleWelcomeCard(interaction);
+    return;
+  }
   if (interaction.customId.startsWith(LEVELUP_ALERT_PREFIX)) {
     await handleLevelUpAlertComponent(interaction);
     return;
@@ -2982,54 +2991,20 @@ async function handleButton(interaction) {
         return;
       }
 
-      const options = getWelcomeOptions(interaction.guild.id);
-      const template = getWelcomeMessage(interaction.guild.id, isJoin ? "join" : "leave");
-      const description = formatWelcomeMessage(template, {
-        user: interaction.user,
+      // 실제 입퇴장과 같은 모양(카드가 켜져 있으면 카드도)으로 보낸다
+      await interaction.deferReply({ ephemeral: true });
+      const payload = await buildWelcomePayload({
         guild: interaction.guild,
-      }) + " *(🧪 테스트)*";
-
-      const embed = new EmbedBuilder()
-        .setDescription(description)
-        .setThumbnail(interaction.user.displayAvatarURL())
-        .setColor(isJoin ? 0xe1aa74 : 0xed4245)
-        .setTimestamp();
-
-      const now = Math.floor(Date.now() / 1000);
-      const fields = [];
-      if (options.showCreatedAt) {
-        fields.push({
-          name: "📅 계정 생성일",
-          value: `<t:${Math.floor(interaction.user.createdTimestamp / 1000)}:F>`,
-          inline: true,
-        });
-      }
-      if (options.showJoinedAt) {
-        fields.push({
-          name: "🚪 서버 입장일",
-          value: `<t:${now}:F>`,
-          inline: true,
-        });
-      }
-      if (isJoin && options.showInviter) {
-        fields.push({ name: "📨 초대자", value: "(테스트)", inline: true });
-      }
-      if (!isJoin && options.showLeftAt) {
-        fields.push({ name: "👋 퇴장 일시", value: `<t:${now}:F>`, inline: true });
-      }
-      if (options.showMemberCount) {
-        fields.push({
-          name: "👥 현재 인원",
-          value: `${interaction.guild.memberCount}명`,
-          inline: true,
-        });
-      }
-      if (fields.length) embed.addFields(fields);
-
-      await channel.send({ embeds: [embed] }).catch(() => {});
-      await interaction.reply({
-        content: nya(`${channel} 채널에 테스트 메시지를 보냈습니다`),
-        ephemeral: true,
+        user: interaction.user,
+        member: interaction.member,
+        type: isJoin ? "join" : "leave",
+        test: true,
+      });
+      const sent = await channel.send(payload).catch(() => null);
+      await interaction.editReply({
+        content: sent
+          ? nya(`${channel} 채널에 테스트 메시지를 보냈습니다`)
+          : nya(`${channel} 채널에 메시지를 보내지 못했습니다. 봇에게 메시지 보내기·파일 첨부 권한이 있는지 확인해주세요.`) + "\n(오류 코드: WELCOME-002)",
       });
       return;
     }
@@ -4421,6 +4396,10 @@ async function showMessageModal(interaction, setup) {
 }
 
 async function handleModalSubmit(interaction) {
+  if (isWelcomeCardId(interaction.customId)) {
+    await handleWelcomeCard(interaction);
+    return;
+  }
   if (interaction.customId.startsWith(LEVELUP_ALERT_PREFIX)) {
     await handleLevelUpAlertComponent(interaction);
     return;

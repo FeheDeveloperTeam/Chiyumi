@@ -94,6 +94,18 @@ const DEFAULT_WELCOME_OPTIONS = {
   showLeftAt: false,       // 퇴장 일시 (퇴장 메시지 전용)
   showMemberCount: false,  // 현재 서버 인원수
   showInviter: false,      // 초대자 (입장 전용)
+  joinCard: false,         // 입장 알림에 이미지 카드 붙이기
+  leaveCard: false,        // 퇴장 알림에 이미지 카드 붙이기
+};
+
+// 입퇴장 이미지 카드 꾸미기(테마·문구). 문구에는 {이름} {서버} {인원}
+const WELCOME_CARD_THEMES = ["cream", "pink", "night", "mint"];
+const DEFAULT_WELCOME_CARD = {
+  theme: "cream",
+  joinTitle: "환영해요!",
+  joinSub: "{서버}의 {인원}번째 멤버예요",
+  leaveTitle: "안녕히 가세요",
+  leaveSub: "{서버}에서 함께해 줘서 고마워요",
 };
 
 const DEFAULT_JOIN_MESSAGE = "{유저}님이 {서버}에 입장했습니다";
@@ -168,6 +180,35 @@ function getWelcomeMessage(guildId, type) {
   const configs = loadAll();
   const defaultMessage = type === "join" ? DEFAULT_JOIN_MESSAGE : DEFAULT_LEAVE_MESSAGE;
   return configs[guildId]?.welcomeMessages?.[type] ?? defaultMessage;
+}
+
+function getWelcomeCard(guildId) {
+  const configs = loadAll();
+  return { ...DEFAULT_WELCOME_CARD, ...(configs[guildId]?.welcomeCard ?? {}) };
+}
+
+// updates: { theme?, joinTitle?, joinSub?, leaveTitle?, leaveSub? } — null이면 기본값으로
+function setWelcomeCard(guildId, updates) {
+  const configs = loadAll();
+  const current = configs[guildId] ?? {};
+  const next = { ...(current.welcomeCard ?? {}) };
+  for (const [key, value] of Object.entries(updates ?? {})) {
+    if (!(key in DEFAULT_WELCOME_CARD)) continue;
+    if (value === null || value === undefined || value === "") delete next[key];
+    else if (key === "theme") {
+      if (WELCOME_CARD_THEMES.includes(value)) next.theme = value;
+    } else next[key] = String(value).slice(0, 60);
+  }
+  configs[guildId] = { ...current, welcomeCard: next };
+  saveAll(configs);
+}
+
+function resetWelcomeCard(guildId) {
+  const configs = loadAll();
+  const current = configs[guildId] ?? {};
+  const { welcomeCard: _removed, ...rest } = current;
+  configs[guildId] = rest;
+  saveAll(configs);
 }
 
 const DEFAULT_SPAM_LEVEL = 3;
@@ -398,6 +439,11 @@ module.exports = {
   setWelcomeOption,
   setWelcomeMessage,
   getWelcomeMessage,
+  getWelcomeCard,
+  setWelcomeCard,
+  resetWelcomeCard,
+  DEFAULT_WELCOME_CARD,
+  WELCOME_CARD_THEMES,
   DEFAULT_JOIN_MESSAGE,
   DEFAULT_LEAVE_MESSAGE,
   setLevelUpChannel,

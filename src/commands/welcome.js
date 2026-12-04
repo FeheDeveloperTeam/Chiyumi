@@ -12,7 +12,9 @@ const {
   getLeaveChannelId,
   getWelcomeOptions,
   getWelcomeMessage,
+  getWelcomeCard,
 } = require("../utils/guildConfig");
+const { THEMES } = require("../utils/welcomeCard");
 
 const INFO_TOGGLES = [
   { key: "showCreatedAt",   label: "계정 생성일" },
@@ -46,6 +48,11 @@ function buildWelcomeEmbed(guildId) {
       { name: "입장 문구", value: getWelcomeMessage(guildId, "join") },
       { name: "퇴장 문구", value: getWelcomeMessage(guildId, "leave") },
       { name: "정보 표시 (선택)", value: infoStatus },
+      {
+        name: "이미지 카드 (선택)",
+        value: `입장: **${options.joinCard ? "켜짐" : "꺼짐"}** · 퇴장: **${options.leaveCard ? "켜짐" : "꺼짐"}** · 테마: ${THEMES[getWelcomeCard(guildId).theme]?.label ?? "크림(기본)"}
+-# 켜면 지금 알림 모양은 그대로 두고 프로필·이름이 들어간 이미지 카드를 크게 붙여요`,
+      },
     )
     .setColor(0xe1aa74);
 }
@@ -81,6 +88,14 @@ function buildWelcomeRows(guildId) {
       .setCustomId("welcome-toggle:leaveEnabled")
       .setLabel(`퇴장 알림: ${options.leaveEnabled ? "켜짐" : "꺼짐"}`)
       .setStyle(options.leaveEnabled ? ButtonStyle.Success : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId("welcome-toggle:joinCard")
+      .setLabel(`입장 카드: ${options.joinCard ? "켜짐" : "꺼짐"}`)
+      .setStyle(options.joinCard ? ButtonStyle.Success : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId("welcome-toggle:leaveCard")
+      .setLabel(`퇴장 카드: ${options.leaveCard ? "켜짐" : "꺼짐"}`)
+      .setStyle(options.leaveCard ? ButtonStyle.Success : ButtonStyle.Secondary),
   );
 
   const row3 = new ActionRowBuilder().addComponents(
@@ -101,6 +116,10 @@ function buildWelcomeRows(guildId) {
       .setCustomId("welcome-action:test-leave")
       .setLabel("퇴장 테스트")
       .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId("welcome-card:view:join")
+      .setLabel("🎨 카드 꾸미기")
+      .setStyle(ButtonStyle.Primary),
   );
 
   return [row1, row2, row3, row4];

@@ -1,6 +1,6 @@
-const { Events, EmbedBuilder } = require("discord.js");
-const { getLeaveChannelId, getWelcomeOptions, getWelcomeMessage } = require("../utils/guildConfig");
-const { formatWelcomeMessage } = require("../utils/welcomeFormat");
+const { Events } = require("discord.js");
+const { getLeaveChannelId, getWelcomeOptions } = require("../utils/guildConfig");
+const { buildWelcomePayload } = require("../utils/welcomeMessage");
 
 module.exports = {
   name: Events.GuildMemberRemove,
@@ -14,46 +14,7 @@ module.exports = {
     const channel = member.guild.channels.cache.get(channelId);
     if (!channel) return;
 
-    const template = getWelcomeMessage(member.guild.id, "leave");
-    const description = formatWelcomeMessage(template, { user: member.user, guild: member.guild });
-
-    const embed = new EmbedBuilder()
-      .setDescription(description)
-      .setThumbnail(member.user.displayAvatarURL())
-      .setColor(0xed4245)
-      .setTimestamp();
-
-    const fields = [];
-    if (options.showCreatedAt) {
-      fields.push({
-        name: "📅 계정 생성일",
-        value: `<t:${Math.floor(member.user.createdTimestamp / 1000)}:F>`,
-        inline: true,
-      });
-    }
-    if (options.showJoinedAt && member.joinedTimestamp) {
-      fields.push({
-        name: "🚪 서버 입장일",
-        value: `<t:${Math.floor(member.joinedTimestamp / 1000)}:F>`,
-        inline: true,
-      });
-    }
-    if (options.showLeftAt) {
-      fields.push({
-        name: "👋 퇴장 일시",
-        value: `<t:${Math.floor(Date.now() / 1000)}:F>`,
-        inline: true,
-      });
-    }
-    if (options.showMemberCount) {
-      fields.push({
-        name: "👥 현재 인원",
-        value: `${member.guild.memberCount}명`,
-        inline: true,
-      });
-    }
-    if (fields.length) embed.addFields(fields);
-
-    await channel.send({ embeds: [embed] }).catch(() => {});
+    const payload = await buildWelcomePayload({ guild: member.guild, user: member.user, member, type: "leave" });
+    await channel.send(payload).catch(() => {});
   },
 };
