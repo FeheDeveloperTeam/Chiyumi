@@ -1,9 +1,10 @@
-// 유료 서비스: 서버별 봇 프로필 커스텀(이름·프로필 사진·배너·소개글).
+// 유료 서비스: 서버별 봇 프로필 커스텀(이름·프로필 사진·배너·소개글), 입퇴장 카드 테마(벚꽃 핑크·밤하늘·민트).
 // 데이터는 연동된 구글 시트(GOOGLE_SHEET_ID)에 두고, fehe.dev(fdt-homepage api/_lib/premiumSheets.js)와 같은 탭·컬럼을 쓴다.
 // 탭 이름이나 컬럼 순서를 바꿀 때는 두 저장소를 함께 고친다.
 //
 //  「유료이용권」 서버ID | 서버이름 | 상품 | 시작일 | 만료일 | 메모
-//      운영자가 시트에 직접 적는다(결제 수단이 붙기 전까지). 상품이 비었거나 「봇프로필」이면 이 기능 이용권.
+//      운영자가 시트에 직접 적거나 fehe.dev 개발자 관리자 화면(유료 이용권)에서 준다. 상품: 「봇프로필」(빈 칸도 봇프로필) · 「입퇴장카드」.
+//      같은 서버라도 상품마다 따로 센다.
 //      만료일 당일(KST)까지 쓸 수 있고, 같은 서버에 행이 여러 개면 가장 늦은 만료일을 쓴다.
 //  「봇프로필」 서버ID | 서버이름 | 별명 | 소개글 | 프로필 사진 | 배너 | 상태 | 마지막 변경자ID | 마지막 변경 일시
 //      fehe.dev 설정 화면이 적용할 때 적는다. 상태가 「적용중」인데 이용권이 끝났으면
@@ -14,7 +15,9 @@ const { Routes } = require("discord.js");
 
 const SUBSCRIPTION_TAB = "유료이용권";
 const PROFILE_TAB = "봇프로필";
-const PRODUCT_NAME = "봇프로필";
+const PRODUCTS = { botProfile: "봇프로필", welcomeCard: "입퇴장카드" };
+const PRODUCT_NAME = PRODUCTS.botProfile;
+const productOf = (value) => String(value || "").trim() || PRODUCT_NAME;
 const SHEETS_API_BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 const SETTINGS_URL = (guildId) => `https://www.fehe.dev/DiscordBot/Chiyumi/servers/${guildId}/profile`;
 
@@ -69,13 +72,12 @@ const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.pa
 // 만료일 칸에 「영구」(또는 무기한·permanent)라고 적으면 기간 없는 이용권이다(개발자 관리자 화면에서 줄 수 있음).
 const isPermanentText = (value) => /^\s*(영구|무기한|permanent)\s*$/i.test(String(value || ""));
 
-function subscriptionsFromRows(rows) {
+function subscriptionsFromRows(rows, product = PRODUCT_NAME) {
   const today = todayKst();
   const best = new Map();
   for (const row of rows) {
     const guildId = String(row[0] || "").trim();
-    const product = String(row[2] || "").trim();
-    if (!guildId || (product && product !== PRODUCT_NAME)) continue;
+    if (!guildId || productOf(row[2]) !== product) continue;
     const startDate = parseSheetDate(row[3]);
     if (startDate && startDate > today) continue;
     const permanent = isPermanentText(row[4]);
@@ -97,9 +99,33 @@ function subscriptionsFromRows(rows) {
   return result;
 }
 
-async function getSubscription(guildId) {
-  const subs = subscriptionsFromRows(await readTab(SUBSCRIPTION_TAB));
+async function getSubscription(guildId, product = PRODUCT_NAME) {
+  const subs = subscriptionsFromRows(await readTab(SUBSCRIPTION_TAB), product);
   return subs.get(guildId) ?? { active: false, permanent: false, endDate: null, daysLeft: null };
+}
+
+// 입퇴장 카드 유료 테마를 쓸 수 있는지(입퇴장 알림마다 시트를 읽지 않게 서버별로 5분 기억).
+// 시트를 못 읽으면 이전 값을 쓰고, 한 번도 못 읽었으면 막지 않는다(장애 때 이용 중인 서버의 카드가 바뀌지 않게).
+const passCache = new Map();
+const PASS_TTL = 5 * 60_000;
+async function hasWelcomeCardPass(guildId) {
+  const hit = passCache.get(guildId);
+  if (hit && Date.now() - hit.at < PASS_TTL) return hit.active;
+  if (!getAuthClient()) return false;
+  try {
+    const { active } = await getSubscription(guildId, PRODUCTS.welcomeCard);
+    passCache.set(guildId, { active, at: Date.now() });
+    return active;
+  } catch (err) {
+    console.error(`[입퇴장 카드] ${guildId} 이용권 조회 실패:`, err.message);
+    return hit ? hit.active : true;
+  }
+}
+// 설정 화면용: 시트를 새로 읽어 이용권 정보를 돌려주고 기억도 갱신한다(못 읽으면 오류를 던짐)
+async function checkWelcomeCardPass(guildId) {
+  const subscription = await getSubscription(guildId, PRODUCTS.welcomeCard);
+  passCache.set(guildId, { active: subscription.active, at: Date.now() });
+  return subscription;
 }
 
 // 이용권이 끝난 서버의 커스텀 프로필을 기본으로 되돌린다. ready.js가 주기적으로 부른다.
@@ -146,6 +172,9 @@ async function checkExpiredProfiles(client) {
 
 module.exports = {
   getSubscription,
+  hasWelcomeCardPass,
+  checkWelcomeCardPass,
+  PRODUCTS,
   checkExpiredProfiles,
   SETTINGS_URL,
   isPremiumConfigured: () => Boolean(getAuthClient()),

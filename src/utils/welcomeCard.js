@@ -19,18 +19,22 @@ const THEMES = {
     ring: "#e1aa74", deco: "#e1aa74", accent: "#ff9f43", accentText: "#ffffff", bubble: "#ffffff", bubbleText: "#4a3226",
   },
   pink: {
-    label: "벚꽃 핑크", bg: ["#ffe3e8", "#f8b9c6"], blob: "#fff4f6", text: "#8a3c50", stroke: "#ffffff", name: "#5e2333", sub: "#a35a6c",
+    label: "벚꽃 핑크", premium: true, bg: ["#ffe3e8", "#f8b9c6"], blob: "#fff4f6", text: "#8a3c50", stroke: "#ffffff", name: "#5e2333", sub: "#a35a6c",
     ring: "#ff8fab", deco: "#ff8fab", accent: "#ff5d8f", accentText: "#ffffff", bubble: "#ffffff", bubbleText: "#5e2333",
   },
   night: {
-    label: "밤하늘", bg: ["#1f1b2e", "#3a2f5b"], blob: "#5a4a8a", text: "#ffffff", stroke: "#2a2342", name: "#f1ecff", sub: "#c9bdf5",
+    label: "밤하늘", premium: true, bg: ["#1f1b2e", "#3a2f5b"], blob: "#5a4a8a", text: "#ffffff", stroke: "#2a2342", name: "#f1ecff", sub: "#c9bdf5",
     ring: "#b9a6ff", deco: "#d9ceff", accent: "#ffd166", accentText: "#2a2342", bubble: "#4a3d78", bubbleText: "#ffffff",
   },
   mint: {
-    label: "민트", bg: ["#e6fff6", "#a8e6cf"], blob: "#ffffff", text: "#2f5d50", stroke: "#ffffff", name: "#1f4238", sub: "#4f7f71",
+    label: "민트", premium: true, bg: ["#e6fff6", "#a8e6cf"], blob: "#ffffff", text: "#2f5d50", stroke: "#ffffff", name: "#1f4238", sub: "#4f7f71",
     ring: "#4fc3a1", deco: "#4fc3a1", accent: "#16a596", accentText: "#ffffff", bubble: "#ffffff", bubbleText: "#1f4238",
   },
 };
+
+// 크림만 무료, 나머지(premium: true)는 「입퇴장카드」 유료 이용권이 있는 서버만 쓴다(premium.js hasWelcomeCardPass).
+const FREE_THEME = "cream";
+const isPremiumTheme = (theme) => Boolean(THEMES[theme]?.premium);
 
 // 작은 문구(joinSub·leaveSub)는 기본으로 비워 둔다(「N번째 멤버!」는 스티커로 따로 보여 줌)
 const DEFAULT_CARD = {
@@ -547,4 +551,4 @@ async function buildWelcomeCardImage({
   return canvas.toBuffer("image/png");
 }
 
-module.exports = { buildWelcomeCardImage, THEMES, DEFAULT_CARD, fillCardText, cleanText };
+module.exports = { buildWelcomeCardImage, THEMES, DEFAULT_CARD, FREE_THEME, isPremiumTheme, fillCardText, cleanText };
