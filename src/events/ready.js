@@ -2,6 +2,7 @@ const { Events, ActivityType } = require("discord.js");
 const { nya } = require("../utils/nya");
 const { syncDataToSheets } = require("../utils/googleSheets");
 const { checkExpiredProfiles } = require("../utils/premium");
+const { prewarmWelcomeGifPacks } = require("../utils/welcomeGifPack");
 const { maishiftLinks, chunisupportLinks } = require("../utils/gameLinks");
 const { isChunisupportConfigured } = require("../utils/chunisupport");
 const { isMaishiftConfigured } = require("../utils/maishift");
@@ -135,6 +136,9 @@ module.exports = {
     const runProfileExpiry = () => checkExpiredProfiles(client).catch((err) => console.error("[봇프로필] 만료 확인 실패:", err.message));
     runProfileExpiry();
     setInterval(runProfileExpiry, 30 * 60 * 1000);
+
+    // 입퇴장 GIF 카드: 공유 드라이브의 「움직이는 배경 묶음」을 봇 디스크에 받아 둔다(1분 뒤, 이미 있으면 건너뜀)
+    setTimeout(() => prewarmWelcomeGifPacks().catch((err) => console.error("[입퇴장 GIF] 미리 받기 실패:", err.message)), 60 * 1000);
 
     // 마이마이 DX: /전적검색 버튼을 누르자마자 핸들 입력 창을 띄울지 정하려고 maishift 연결 목록을 메모리에 둔다.
     if (isMaishiftConfigured()) {

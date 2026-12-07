@@ -866,7 +866,18 @@ function renderGif(plan) {
 // joinedAt: 퇴장 카드의 「함께한 지 N일」용 서버 입장 시각(ms)
 async function buildWelcomeCardImage(options) {
   const plan = await planCard(options);
-  if (plan.theme.animated && EFFECTS[plan.theme.animated]) return { buffer: renderGif(plan), ext: "gif" };
+  if (plan.theme.animated && EFFECTS[plan.theme.animated]) {
+    // 빠른 길: 미리 만들어 둔 움직이는 배경(welcomeGifPack.js, 구글 드라이브 → 봇 디스크 캐시)에 이 멤버 부분만 얹는다.
+    // 배경 묶음을 못 구하면 예전처럼 처음부터 그린다(느리지만 카드는 나감)
+    try {
+      const { renderGifFast } = require("./welcomeGifPack");
+      const buffer = await renderGifFast(plan);
+      if (buffer) return { buffer, ext: "gif" };
+    } catch (err) {
+      console.error("[입퇴장 카드] 빠른 GIF 실패, 처음부터 그림:", err?.message ?? err);
+    }
+    return { buffer: renderGif(plan), ext: "gif" };
+  }
 
   const canvas = createCanvas(WIDTH, plan.height);
   const ctx = canvas.getContext("2d");
@@ -880,4 +891,6 @@ async function buildWelcomeCardImage(options) {
 
 module.exports = {
   buildWelcomeCardImage, THEMES, DEFAULT_CARD, FREE_THEME, isPremiumTheme, isAnimatedTheme, fillCardText, cleanText,
+  // GIF 배경 묶음(welcomeGifPack.js)이 같은 그림을 쓰도록 내보낸다
+  gifParts: { WIDTH, EFFECTS, BAYER4, roundedRect, drawPaw, drawForeground, drawBadge },
 };
