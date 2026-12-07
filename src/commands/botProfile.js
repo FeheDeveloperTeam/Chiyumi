@@ -7,7 +7,7 @@ const {
   SlashCommandBuilder,
 } = require("discord.js");
 const { nya } = require("../utils/nya");
-const { getSubscription, SETTINGS_URL } = require("../utils/premium");
+const { getSubscription, SETTINGS_URL, PREMIUM_APPLY_URL, PREMIUM_APPLY_LINK } = require("../utils/premium");
 
 // 유료: 이 서버에서만 보이는 치유미 프로필(이름·프로필 사진·배너·소개글) 꾸미기.
 // 실제 설정은 fehe.dev 서버 관리 화면(봇 프로필)에서 하고, 이 명령은 이용권 상태와 그 화면으로 가는 버튼을 보여 준다.
@@ -46,7 +46,7 @@ module.exports = {
       ? `✅ 이용 중 · 만료일 **${subscription.endDate}**${subscription.daysLeft === 0 ? " (오늘까지)" : ` (${subscription.daysLeft}일 남음)`}`
       : [
           `❌ 이 서버에는 이용권이 없어요${subscription.endDate ? ` (${subscription.endDate}에 끝남)` : ""}.`,
-          "서버마다 한 달 단위로 쓰는 유료 기능이에요. 이용 신청과 문의는 help@fehe.dev로 보내주세요.",
+          `서버마다 한 달 단위로 쓰는 유료 기능이에요. 이용 신청은 ${PREMIUM_APPLY_LINK}에서 해 주세요.`,
         ].join("\n");
 
     const embed = new EmbedBuilder()
@@ -64,6 +64,7 @@ module.exports = {
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("봇 프로필 설정 열기").setURL(SETTINGS_URL(interaction.guildId)),
       new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("이용약관").setURL("https://www.fehe.dev/DiscordBot/Chiyumi/terms"),
+      new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("💎 이용권 신청").setURL(PREMIUM_APPLY_URL),
     );
 
     await interaction.editReply({ embeds: [embed], components: [row] });

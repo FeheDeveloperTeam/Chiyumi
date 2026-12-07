@@ -170,7 +170,13 @@ async function checkExpiredProfiles(client) {
   }
 }
 
+// 유료 이용권 신청은 치유미 서포트 디스코드 서버에서 받는다(메일 help@fehe.dev도 그대로 받음)
+const PREMIUM_APPLY_URL = "https://discord.gg/fKR7RbfdmF";
+const PREMIUM_APPLY_LINK = `[치유미 서포트 서버](${PREMIUM_APPLY_URL})`;
+
 module.exports = {
+  PREMIUM_APPLY_URL,
+  PREMIUM_APPLY_LINK,
   getSubscription,
   hasWelcomeCardPass,
   checkWelcomeCardPass,

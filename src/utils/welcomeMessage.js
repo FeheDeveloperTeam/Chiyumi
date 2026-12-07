@@ -1,13 +1,14 @@
 // 입퇴장 알림 메시지 만들기(실제 입장·퇴장과 /입퇴장 테스트가 같이 쓴다)
 // 기본: 임베드(문구 + 프로필 사진 + 선택 정보).
 // 카드를 켜면 글·임베드 없이 이미지 카드 한 장만 보낸다(입퇴장 문구와 선택 정보도 카드 안에 그림).
+// GIF 템플릿 테마면 움직이는 GIF, 아니면 PNG.
 const { EmbedBuilder, AttachmentBuilder } = require("discord.js");
 const { getWelcomeOptions, getWelcomeMessage, getWelcomeCard } = require("./guildConfig");
 const { formatWelcomeMessage } = require("./welcomeFormat");
 const { buildWelcomeCardImage, isPremiumTheme, FREE_THEME } = require("./welcomeCard");
 const { hasWelcomeCardPass } = require("./premium");
 
-const CARD_FILE = "welcome-card.png";
+const cardFileName = (ext) => `welcome-card.${ext}`;
 
 // 카드 날짜는 한국 시간(UTC+9, 서머타임 없음)으로 직접 쓴다(서버 Node의 ICU에 따라 「PM」으로 나오는 일이 있어서)
 const KST = 9 * 60 * 60 * 1000;
@@ -66,8 +67,8 @@ function cardInfo({ guild, user, member, type, inviter, sample, options }) {
   return info;
 }
 
-// 카드 이미지(PNG Buffer). tag: 왼쪽 위 표시(「테스트」·「미리보기」, 실제 알림은 없음)
-async function buildWelcomeCardPng({ guild, user, member = null, type, inviter = null, tag = null }) {
+// 카드 이미지 { buffer, ext }(ext: png | gif). tag: 왼쪽 위 표시(「테스트」·「미리보기」, 실제 알림은 없음)
+async function buildWelcomeCardFile({ guild, user, member = null, type, inviter = null, tag = null }) {
   const options = getWelcomeOptions(guild.id);
   // 유료 테마인데 「입퇴장카드」 이용권이 없거나 끝났으면 크림(무료)으로 그린다(저장된 테마는 그대로 둬서 다시 이용하면 돌아옴)
   let card = getWelcomeCard(guild.id);
@@ -95,8 +96,8 @@ async function buildWelcomePayload({ guild, user, member = null, type, inviter =
   const useCard = isJoin ? options.joinCard : options.leaveCard;
   if (useCard) {
     try {
-      const png = await buildWelcomeCardPng({ guild, user, member, type, inviter, tag: test ? "테스트" : null });
-      return { files: [new AttachmentBuilder(png, { name: CARD_FILE })] };
+      const { buffer, ext } = await buildWelcomeCardFile({ guild, user, member, type, inviter, tag: test ? "테스트" : null });
+      return { files: [new AttachmentBuilder(buffer, { name: cardFileName(ext) })] };
     } catch (err) {
       // 카드를 못 그리면 평소 모양으로라도 보낸다
       console.error("[입퇴장 카드] 그리기 실패:", err?.message ?? err);
@@ -133,4 +134,4 @@ async function buildWelcomePayload({ guild, user, member = null, type, inviter =
   return { embeds: [embed] };
 }
 
-module.exports = { buildWelcomePayload, buildWelcomeCardPng, plainWelcomeMessage, CARD_FILE };
+module.exports = { buildWelcomePayload, buildWelcomeCardFile, plainWelcomeMessage, cardFileName };

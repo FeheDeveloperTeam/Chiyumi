@@ -99,7 +99,8 @@ const DEFAULT_WELCOME_OPTIONS = {
 };
 
 // 입퇴장 이미지 카드 꾸미기(테마·문구). 문구에는 {이름} {서버} {인원}
-const WELCOME_CARD_THEMES = ["cream", "pink", "night", "mint"];
+// 뒤 네 개(sakura·snow·party·starry)는 움직이는 GIF 템플릿(welcomeCard.js THEMES의 animated)
+const WELCOME_CARD_THEMES = ["cream", "pink", "night", "mint", "sakura", "snow", "party", "starry"];
 const DEFAULT_WELCOME_CARD = {
   theme: "cream",
   joinTitle: "환영해요!",
