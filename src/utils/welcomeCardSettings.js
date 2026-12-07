@@ -15,21 +15,15 @@ const {
 const { nya } = require("./nya");
 const { getWelcomeCard, setWelcomeCard, resetWelcomeCard, getWelcomeOptions } = require("./guildConfig");
 const { THEMES, isPremiumTheme } = require("./welcomeCard");
-const { checkWelcomeCardPass, PREMIUM_APPLY_URL, PREMIUM_APPLY_LINK } = require("./premium");
+const { checkWelcomeCardPass, PREMIUM_APPLY_URL } = require("./premium");
 
-const labelsOf = (filter) =>
-  Object.values(THEMES)
-    .filter(filter)
-    .map((t) => t.label)
-    .join("·");
-// 「벚꽃 핑크·밤하늘·민트 테마와 움직이는 GIF 템플릿(벚꽃 흩날림·…)」
-const PREMIUM_THEMES_TEXT = `${labelsOf((t) => t.premium && !t.animated)} 테마와 움직이는 GIF 템플릿(${labelsOf((t) => t.animated)})`;
 const themeName = (t) => (t ? `${t.label}${t.animated ? " (GIF)" : ""}` : "크림(기본)");
 
 function passText(pass) {
   if (!pass) return "확인하지 못했어요 (오류 코드: PREMIUM-001)";
   if (pass.active) return pass.permanent ? "✅ 이용 중 · 영구 이용권" : `✅ 이용 중 · ${pass.endDate}까지`;
-  return `🔒 이용권 없음${pass.endDate ? ` (${pass.endDate}에 끝남)` : ""}\n-# 이용 신청은 ${PREMIUM_APPLY_LINK}에서`;
+  // 신청은 아래 「💎 이용권 신청」 버튼으로 따로 안내한다
+  return `🔒 이용권 없음${pass.endDate ? ` (${pass.endDate}에 끝남)` : ""}`;
 }
 
 // 유료 테마 이용권을 시트에서 새로 읽는다(못 읽으면 null)
@@ -66,18 +60,20 @@ async function buildCardView(interaction, previewType = "join") {
   const { buffer, ext } = await buildWelcomeCardFile({ guild, user, member, type: previewType, tag: "미리보기" });
   const previewFile = previewFileName(ext);
 
+  // 설명은 짧게: 한 줄 안내 + 작은 글씨 두 줄. 카드를 안 쓰는 중이면 그 사실만 눈에 띄게 알려 준다
+  const cardOff = !options.joinCard && !options.leaveCard;
   const embed = new EmbedBuilder()
     .setTitle("🎨 입퇴장 카드 꾸미기")
     .setDescription(
       [
-        nya("카드를 켜면 입퇴장 알림이 글·임베드 없이 이미지 카드 한 장으로 나갑니다(입퇴장 문구와 켜 둔 정보도 카드 안에 들어갑니다)"),
-        nya("여기서는 카드의 테마와 제목·문구를 바꿀 수 있습니다"),
-        nya(`크림 테마는 무료이고, ${PREMIUM_THEMES_TEXT}은 「입퇴장카드」 유료 이용권이 있는 서버에서 쓸 수 있습니다`),
-        nya("GIF 템플릿은 꽃잎·눈·색종이·별이 움직이는 카드로 나갑니다(그리는 데 몇 초 걸릴 수 있습니다)"),
-        nya("카드 문구에는 {이름}(서버 닉네임), {서버}, {인원}(현재 인원)을 넣을 수 있습니다"),
-        `입장 카드: **${options.joinCard ? "켜짐" : "꺼짐"}** · 퇴장 카드: **${options.leaveCard ? "켜짐" : "꺼짐"}** (켜고 끄기는 /입퇴장 첫 화면)`,
+        nya("카드의 테마와 문구를 고릅니다"),
+        cardOff ? "⚠️ 지금은 **💬 글로 보내는 중**이에요. /입퇴장 첫 화면에서 「🖼️ 이미지 카드로 보내기」를 눌러야 카드가 나가요." : null,
+        "-# 크림은 무료 · 💎 유료 테마와 움직이는 GIF 템플릿은 「입퇴장카드」 이용권이 있어야 해요",
+        "-# 카드 문구에는 {이름} {서버} {인원}을 넣을 수 있어요",
         `-# 아래는 ${previewType === "join" ? "입장" : "퇴장"} 카드 미리보기예요(내 프로필로 그림)`,
-      ].join("\n"),
+      ]
+        .filter(Boolean)
+        .join("\n"),
     )
     .addFields(
       {
@@ -85,9 +81,11 @@ async function buildCardView(interaction, previewType = "join") {
         value: `${themeName(THEMES[card.theme])}${locked ? "\n-# 이용권이 없어 지금은 크림으로 나가요" : ""}`,
         inline: true,
       },
-      { name: "입장 제목 · 작은 문구", value: `${card.joinTitle}\n${card.joinSub || "(작은 문구 없음)"}`, inline: true },
-      { name: "퇴장 제목 · 작은 문구", value: `${card.leaveTitle}\n${card.leaveSub || "(작은 문구 없음)"}`, inline: true },
-      { name: "💎 유료 테마 이용권 (입퇴장카드)", value: passText(pass) },
+      { name: "💎 유료 테마", value: passText(pass), inline: true },
+      {
+        name: "카드 제목",
+        value: `입장 「${card.joinTitle}」${card.joinSub ? ` · ${card.joinSub}` : ""}\n퇴장 「${card.leaveTitle}」${card.leaveSub ? ` · ${card.leaveSub}` : ""}`,
+      },
     )
     .setImage(`attachment://${previewFile}`)
     .setColor(0xe1aa74);
@@ -115,7 +113,10 @@ async function buildCardView(interaction, previewType = "join") {
     new ButtonBuilder().setCustomId(`${TEXT_ID}${previewType}`).setLabel("✏️ 카드 문구 설정").setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId(`${RESET_ID}${previewType}`).setLabel("기본값으로").setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(BACK_ID).setLabel("돌아가기").setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("💎 이용권 신청").setURL(PREMIUM_APPLY_URL),
+    // 이용 중이면 「이용 중」 표시(누를 수 없음), 아니면 신청 링크
+    pass?.active
+      ? new ButtonBuilder().setCustomId(`${PREFIX}:pass-on`).setLabel("💎 이용 중").setStyle(ButtonStyle.Success).setDisabled(true)
+      : new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("💎 이용권 신청").setURL(PREMIUM_APPLY_URL),
   );
 
   return {
@@ -162,8 +163,8 @@ async function handleWelcomeCard(interaction) {
   const guildId = interaction.guild.id;
 
   if (id === BACK_ID) {
-    const { buildWelcomeEmbed, buildWelcomeRows } = require("../commands/welcome");
-    await interaction.update({ content: null, embeds: [buildWelcomeEmbed(guildId)], components: buildWelcomeRows(guildId), files: [], attachments: [] });
+    const { buildWelcomeView } = require("../commands/welcome");
+    await interaction.update({ ...(await buildWelcomeView(guildId)), files: [], attachments: [] });
     return;
   }
 
@@ -191,11 +192,20 @@ async function handleWelcomeCard(interaction) {
     if (isPremiumTheme(theme)) {
       const pass = await loadPass(guildId);
       if (!pass?.active) {
-        const content = pass
-          ? nya(`${PREMIUM_THEMES_TEXT}은 「입퇴장카드」 유료 이용권이 있는 서버에서만 쓸 수 있습니다. 이용 신청은 ${PREMIUM_APPLY_LINK}에서 해 주세요`) +
-            "\n(오류 코드: WELCOME-003)"
-          : nya("유료 이용권 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요") + "\n(오류 코드: PREMIUM-001)";
-        await interaction.followUp({ content, ephemeral: true }).catch(() => {});
+        const t = THEMES[theme];
+        const notice = pass
+          ? {
+              content:
+                nya(`${t?.label ?? "이"}${t?.animated ? " GIF 템플릿" : " 테마"}은 「입퇴장카드」 유료 이용권이 있는 서버에서만 쓸 수 있습니다`) +
+                "\n(오류 코드: WELCOME-003)",
+              components: [
+                new ActionRowBuilder().addComponents(
+                  new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("💎 이용권 신청").setURL(PREMIUM_APPLY_URL),
+                ),
+              ],
+            }
+          : { content: nya("유료 이용권 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요") + "\n(오류 코드: PREMIUM-001)" };
+        await interaction.followUp({ ...notice, ephemeral: true }).catch(() => {});
         await render(previewType);
         return;
       }

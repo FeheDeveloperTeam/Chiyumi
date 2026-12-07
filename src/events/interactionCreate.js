@@ -70,7 +70,7 @@ const {
   buildRaidEmbed,
   buildRaidRows,
 } = require("../commands/censor");
-const { buildWelcomeEmbed, buildWelcomeRows } = require("../commands/welcome");
+const { buildWelcomeView, INFO_TOGGLES: WELCOME_INFO_TOGGLES, INFO_SELECT_ID: WELCOME_INFO_SELECT_ID, MODE_PREFIX: WELCOME_MODE_PREFIX } = require("../commands/welcome");
 const { getCommandsByCategory, buildCategoryEmbed } = require("../commands/help");
 const { buildTicketEmbed, buildTicketRow } = require("../commands/ticket");
 const { buildPetEmbed, buildPetRow, petMessageTimeouts, PET_IDLE_TIMEOUT_MS } = require("../commands/pet");
@@ -2253,6 +2253,17 @@ async function handleStringSelect(interaction) {
     await handleWelcomeCard(interaction);
     return;
   }
+  // /입퇴장 「함께 보여 줄 정보」: 고른 것만 켜고 나머지는 끈다
+  if (interaction.customId === WELCOME_INFO_SELECT_ID) {
+    if (!hasManageGuild(interaction)) {
+      await interaction.reply({ content: nya("이 설정은 서버 관리 권한이 있는 관리자만 사용할 수 있습니다.") + "\n(오류 코드: AUTH-001)", ephemeral: true });
+      return;
+    }
+    const picked = new Set(interaction.values);
+    for (const { key } of WELCOME_INFO_TOGGLES) setWelcomeOption(interaction.guild.id, key, picked.has(key));
+    await interaction.update(await buildWelcomeView(interaction.guild.id));
+    return;
+  }
   // 전적검색: 게임 분야 드롭다운, "자세히 볼 경기(곡)를 고르세요" 드롭다운
   if (interaction.customId === STATS_CATEGORY_ID) {
     await handleStatsCategorySelect(interaction);
@@ -2369,11 +2380,7 @@ async function handleChannelSelect(interaction) {
     const channelId = interaction.values[0];
     setWelcomeChannel(interaction.guild.id, channelId);
 
-    await interaction.update({
-      content: null,
-      embeds: [buildWelcomeEmbed(interaction.guild.id)],
-      components: buildWelcomeRows(interaction.guild.id),
-    });
+    await interaction.update(await buildWelcomeView(interaction.guild.id));
     return;
   }
 
@@ -2388,11 +2395,7 @@ async function handleChannelSelect(interaction) {
 
     setJoinChannel(interaction.guild.id, interaction.values[0]);
 
-    await interaction.update({
-      content: null,
-      embeds: [buildWelcomeEmbed(interaction.guild.id)],
-      components: buildWelcomeRows(interaction.guild.id),
-    });
+    await interaction.update(await buildWelcomeView(interaction.guild.id));
     return;
   }
 
@@ -2407,11 +2410,7 @@ async function handleChannelSelect(interaction) {
 
     setLeaveChannel(interaction.guild.id, interaction.values[0]);
 
-    await interaction.update({
-      content: null,
-      embeds: [buildWelcomeEmbed(interaction.guild.id)],
-      components: buildWelcomeRows(interaction.guild.id),
-    });
+    await interaction.update(await buildWelcomeView(interaction.guild.id));
     return;
   }
 
@@ -2533,6 +2532,18 @@ async function handleChannelSelect(interaction) {
 async function handleButton(interaction) {
   if (isWelcomeCardId(interaction.customId)) {
     await handleWelcomeCard(interaction);
+    return;
+  }
+  // /입퇴장 보내는 방식 전환: 글(임베드) ↔ 이미지 카드(입장·퇴장 둘 다)
+  if (interaction.customId.startsWith(WELCOME_MODE_PREFIX)) {
+    if (!hasManageGuild(interaction)) {
+      await interaction.reply({ content: nya("이 설정은 서버 관리 권한이 있는 관리자만 사용할 수 있습니다.") + "\n(오류 코드: AUTH-001)", ephemeral: true });
+      return;
+    }
+    const card = interaction.customId.slice(WELCOME_MODE_PREFIX.length) === "card";
+    setWelcomeOption(interaction.guild.id, "joinCard", card);
+    setWelcomeOption(interaction.guild.id, "leaveCard", card);
+    await interaction.update(await buildWelcomeView(interaction.guild.id));
     return;
   }
   if (interaction.customId.startsWith(LEVELUP_ALERT_PREFIX)) {
@@ -3025,10 +3036,7 @@ async function handleButton(interaction) {
     const options = getWelcomeOptions(interaction.guild.id);
     setWelcomeOption(interaction.guild.id, key, !options[key]);
 
-    await interaction.update({
-      embeds: [buildWelcomeEmbed(interaction.guild.id)],
-      components: buildWelcomeRows(interaction.guild.id),
-    });
+    await interaction.update(await buildWelcomeView(interaction.guild.id));
     return;
   }
 
@@ -3673,10 +3681,7 @@ async function handleWelcomeMessageModal(interaction, type) {
   }
   setWelcomeMessage(interaction.guild.id, type, message);
 
-  await interaction.update({
-    embeds: [buildWelcomeEmbed(interaction.guild.id)],
-    components: buildWelcomeRows(interaction.guild.id),
-  });
+  await interaction.update(await buildWelcomeView(interaction.guild.id));
 }
 
 async function showInquiryModal(interaction, type) {

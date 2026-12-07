@@ -1,4 +1,4 @@
-// 유료 서비스: 서버별 봇 프로필 커스텀(이름·프로필 사진·배너·소개글), 입퇴장 카드 테마(벚꽃 핑크·밤하늘·민트).
+// 유료 서비스: 서버별 봇 프로필 커스텀(이름·프로필 사진·배너·소개글), 입퇴장 카드 테마(벚꽃 핑크·밤하늘·민트·GIF 템플릿).
 // 데이터는 연동된 구글 시트(GOOGLE_SHEET_ID)에 두고, fehe.dev(fdt-homepage api/_lib/premiumSheets.js)와 같은 탭·컬럼을 쓴다.
 // 탭 이름이나 컬럼 순서를 바꿀 때는 두 저장소를 함께 고친다.
 //
@@ -113,18 +113,37 @@ async function hasWelcomeCardPass(guildId) {
   if (hit && Date.now() - hit.at < PASS_TTL) return hit.active;
   if (!getAuthClient()) return false;
   try {
-    const { active } = await getSubscription(guildId, PRODUCTS.welcomeCard);
-    passCache.set(guildId, { active, at: Date.now() });
-    return active;
+    const sub = await getSubscription(guildId, PRODUCTS.welcomeCard);
+    passCache.set(guildId, { active: sub.active, sub, at: Date.now() });
+    return sub.active;
   } catch (err) {
     console.error(`[입퇴장 카드] ${guildId} 이용권 조회 실패:`, err.message);
     return hit ? hit.active : true;
   }
 }
+
+// /입퇴장 첫 화면용: 이용권 정보(이용 중·만료일)를 5분 기억과 함께 돌려준다. 시트가 없거나 2.5초 안에 못 읽으면 null
+// (버튼을 누를 때마다 화면을 다시 그리므로 디스코드 응답 제한 3초를 넘기지 않게 기다리는 시간을 자른다)
+async function getWelcomeCardPassInfo(guildId) {
+  const hit = passCache.get(guildId);
+  if (hit?.sub && Date.now() - hit.at < PASS_TTL) return hit.sub;
+  if (!getAuthClient()) return null;
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 2500));
+  const load = getSubscription(guildId, PRODUCTS.welcomeCard)
+    .then((sub) => {
+      passCache.set(guildId, { active: sub.active, sub, at: Date.now() });
+      return sub;
+    })
+    .catch((err) => {
+      console.error(`[입퇴장 카드] ${guildId} 이용권 조회 실패:`, err.message);
+      return hit?.sub ?? null;
+    });
+  return Promise.race([load, timeout]);
+}
 // 설정 화면용: 시트를 새로 읽어 이용권 정보를 돌려주고 기억도 갱신한다(못 읽으면 오류를 던짐)
 async function checkWelcomeCardPass(guildId) {
   const subscription = await getSubscription(guildId, PRODUCTS.welcomeCard);
-  passCache.set(guildId, { active: subscription.active, at: Date.now() });
+  passCache.set(guildId, { active: subscription.active, sub: subscription, at: Date.now() });
   return subscription;
 }
 
@@ -180,6 +199,7 @@ module.exports = {
   getSubscription,
   hasWelcomeCardPass,
   checkWelcomeCardPass,
+  getWelcomeCardPassInfo,
   PRODUCTS,
   checkExpiredProfiles,
   SETTINGS_URL,
