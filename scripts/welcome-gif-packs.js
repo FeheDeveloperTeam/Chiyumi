@@ -135,7 +135,7 @@ async function upload() {
   }
   // 정리: 지난 버전 데이터 폴더, 지금 없는 테마의 미리보기
   for (const f of await listChildren(driveId, top)) {
-    if (f.mimeType.endsWith("folder") && /^vd+ 데이터$/.test(f.name) && f.name !== DRIVE_DATA_FOLDER) await trash(f);
+    if (f.mimeType.endsWith("folder") && /^v\d+ 데이터$/.test(f.name) && f.name !== DRIVE_DATA_FOLDER) await trash(f);
   }
   const previews = new Set(GIF_THEMES.map(([, t]) => `${t.label}.gif`));
   for (const f of await listChildren(driveId, previewFolder)) if (!previews.has(f.name)) await trash(f);
