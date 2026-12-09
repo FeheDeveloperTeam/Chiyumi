@@ -1,10 +1,10 @@
-// /입퇴장 첫 화면: 지금 설정을 한눈에(입장·퇴장 / 보내는 방식 / 유료 테마 / 함께 보여 줄 정보) 보여 주고,
+// /입퇴장 첫 화면: 지금 설정을 한눈에(입장·퇴장 / 보내는 방식 / GIF 템플릿 이용권 / 함께 보여 줄 정보) 보여 주고,
 // 아래 버튼으로 바꾼다. 글이 너무 많지 않게 상태는 짧은 칸으로, 자세한 꾸미기는 「🎨 카드 꾸미기」 화면으로 보낸다.
 //  1줄: 보내는 방식 전환(💬 글 · 🖼️ 이미지 카드) + 🎨 카드 꾸미기
 //  2줄: 입장·퇴장 알림 켜기 + 채널
 //  3줄: 문구 고치기 + 테스트
 //  4줄: 함께 보여 줄 정보(여러 개 고르기)
-//  5줄: 💎 유료 테마 이용 중 표시 또는 이용권 신청 링크 + 웹 대시보드 링크
+//  5줄: 💎 GIF 템플릿 이용 중 표시 또는 이용권 신청 링크 + 웹 대시보드 링크
 const {
   ActionRowBuilder,
   ButtonBuilder,
@@ -55,14 +55,14 @@ function sendModeOf(options) {
 function themeText(guildId, pass) {
   const theme = THEMES[getWelcomeCard(guildId).theme] ?? THEMES.cream;
   const name = `${theme.label}${theme.animated ? " (GIF)" : ""}`;
-  // 이용권이 없는데 유료 테마가 저장돼 있으면 실제로는 크림으로 나간다
+  // 이용권이 없는데 GIF 템플릿이 저장돼 있으면 실제로는 크림으로 나간다
   return theme.premium && pass && !pass.active ? `크림 · 🔒 ${theme.label}은 이용권 필요` : name;
 }
 
 function passText(pass) {
   if (!pass) return "확인 중이거나 확인하지 못했어요";
   if (pass.active) return pass.permanent ? "✅ **이용 중** · 영구" : `✅ **이용 중** · ${pass.endDate}까지`;
-  return "🔒 이용권 없음 · 크림 테마는 무료";
+  return "🔒 이용권 없음 · 기본 테마 4가지는 무료";
 }
 
 function buildWelcomeEmbed(guildId, pass = null) {
@@ -91,7 +91,7 @@ function buildWelcomeEmbed(guildId, pass = null) {
       { name: "📤 퇴장", value: side("leave"), inline: true },
       { name: "​", value: "​", inline: true },
       { name: "보내는 방식", value: modeText, inline: true },
-      { name: "💎 유료 테마", value: passText(pass), inline: true },
+      { name: "💎 GIF 템플릿", value: passText(pass), inline: true },
       { name: "​", value: "​", inline: true },
       { name: "함께 보여 줄 정보", value: info.length ? info.join(" · ") : "없음" },
     )
@@ -154,14 +154,14 @@ function buildWelcomeRows(guildId, pass = null) {
       ),
   );
 
-  // 유료 테마 이용 중이면 「이용 중」 표시(누를 수 없음), 아니면 신청 링크
+  // GIF 템플릿 이용 중이면 「이용 중」 표시(누를 수 없음), 아니면 신청 링크
   const passButton = pass?.active
     ? new ButtonBuilder()
         .setCustomId("welcome-pass:on")
-        .setLabel(pass.permanent ? "💎 유료 테마 이용 중 · 영구" : `💎 유료 테마 이용 중 · ${pass.endDate}까지`)
+        .setLabel(pass.permanent ? "💎 GIF 템플릿 이용 중 · 영구" : `💎 GIF 템플릿 이용 중 · ${pass.endDate}까지`)
         .setStyle(ButtonStyle.Success)
         .setDisabled(true)
-    : new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("💎 유료 테마 이용권 신청").setURL(PREMIUM_APPLY_URL);
+    : new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("💎 GIF 템플릿 이용권 신청").setURL(PREMIUM_APPLY_URL);
   const linkRow = new ActionRowBuilder().addComponents(
     passButton,
     new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("🌐 웹 대시보드에서 설정").setURL(DASHBOARD_URL(guildId)),

@@ -1,4 +1,4 @@
-// 유료 서비스: 서버별 봇 프로필 커스텀(이름·프로필 사진·배너·소개글), 입퇴장 카드 테마(벚꽃 핑크·밤하늘·민트·GIF 템플릿).
+// 유료 서비스: 서버별 봇 프로필 커스텀(이름·프로필 사진·배너·소개글), 입퇴장 카드 GIF 템플릿(움직이는 카드 6가지, 기본 테마 4가지는 무료).
 // 데이터는 연동된 구글 시트(GOOGLE_SHEET_ID)에 두고, fehe.dev(fdt-homepage api/_lib/premiumSheets.js)와 같은 탭·컬럼을 쓴다.
 // 탭 이름이나 컬럼 순서를 바꿀 때는 두 저장소를 함께 고친다.
 //
@@ -104,7 +104,7 @@ async function getSubscription(guildId, product = PRODUCT_NAME) {
   return subs.get(guildId) ?? { active: false, permanent: false, endDate: null, daysLeft: null };
 }
 
-// 입퇴장 카드 유료 테마를 쓸 수 있는지(입퇴장 알림마다 시트를 읽지 않게 서버별로 5분 기억).
+// 입퇴장 카드 GIF 템플릿을 쓸 수 있는지(입퇴장 알림마다 시트를 읽지 않게 서버별로 5분 기억).
 // 시트를 못 읽으면 이전 값을 쓰고, 한 번도 못 읽었으면 막지 않는다(장애 때 이용 중인 서버의 카드가 바뀌지 않게).
 const passCache = new Map();
 const PASS_TTL = 5 * 60_000;

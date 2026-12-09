@@ -1,12 +1,13 @@
 // 입퇴장 GIF 템플릿의 「움직이는 배경 묶음」을 만들고 구글 공유 드라이브에 정리해 올린다.
-//   node scripts/welcome-gif-packs.js build    → cache/welcome-gif/v{버전}/ 에 묶음 16개 + 미리보기 GIF 4개 만들기
-//   node scripts/welcome-gif-packs.js upload   → 공유 드라이브에 폴더를 만들고(없을 때만) 같은 이름 파일은 덮어 올리기
+//   node scripts/welcome-gif-packs.js build    → cache/welcome-gif/v{버전}/ 에 묶음(GIF 테마 수 × 높이 칸 4) + 미리보기 GIF 만들기
+//   node scripts/welcome-gif-packs.js upload   → 공유 드라이브에 폴더를 만들고(없을 때만) 같은 이름 파일은 덮어 올리기,
+//                                                지난 버전 「v{n} 데이터」 폴더와 지금 없는 테마의 미리보기는 휴지통으로
 //   node scripts/welcome-gif-packs.js check    → 드라이브에 올라간 파일 목록 보기
 // 드라이브 정리(치유미 데이터 시트가 있는 공유 드라이브 「Chiyumi Bot」):
 //   입퇴장 카드 GIF 템플릿/
 //     ├ 안내.txt          — 무엇인지, 손으로 고치지 말 것, 다시 만드는 법
 //     ├ 미리보기/         — 사람이 보는 예시 GIF(테마별 1개)
-//     └ v{버전} 데이터/   — 봇이 받아 쓰는 묶음(.cwg) 16개. 형식이 바뀌면 버전을 올려 새 폴더로
+//     └ v{버전} 데이터/   — 봇이 받아 쓰는 묶음(.cwg). 형식·배경이 바뀌면 버전을 올려 새 폴더로
 // 서비스 계정(GOOGLE_SERVICE_ACCOUNT_EMAIL)이 그 공유 드라이브의 「콘텐츠 관리자」 이상이어야 올릴 수 있다.
 require("dotenv").config();
 const fs = require("fs");
@@ -26,8 +27,8 @@ const README = `치유미 입퇴장 카드 GIF 템플릿
 
 이 폴더는 치유미 봇이 쓰는 자료예요. 손으로 고치거나 지우지 마세요.
 
-- v${PACK_VERSION} 데이터: 움직이는 GIF 카드의 배경(꽃잎·눈·색종이·별이 움직이는 장면)을 미리 만들어 둔 묶음이에요.
-  봇은 입퇴장 알림 때 이 배경 위에 들어온 멤버의 사진·이름·문구만 얹어서 빠르게 GIF를 만들어요.
+- v${PACK_VERSION} 데이터: 움직이는 GIF 카드의 배경(꽃잎·눈·색종이·별·고양이 별자리·고양이 풍선이 움직이는 장면)을 미리 만들어 둔 묶음이에요.
+  봇은 입퇴장 알림 때 이 배경 위에 들어온 멤버의 사진·이름·문구와 치유미 표시(고양이 귀·도는 반짝이·통통 스티커)만 얹어서 빠르게 GIF를 만들어요.
   파일 이름: 테마_h카드높이.cwg (테마 ${GIF_THEMES.map(([k, t]) => `${k}=${t.label}`).join(", ")} / 높이 ${BUCKETS.join("·")})
 - 미리보기: 테마마다 예시 카드 GIF예요(사람이 보는 용도, 봇은 쓰지 않아요).
 
@@ -97,6 +98,25 @@ async function putFile(driveId, parentId, name, data, mimeType) {
   console.log(`${found ? "바꿈" : "올림"}: ${name} (${(data.length / 1024).toFixed(0)}KB)`);
 }
 
+async function listChildren(driveId, parentId) {
+  const res = await driveFetch(
+    `drive/v3/files?corpora=drive&driveId=${driveId}&includeItemsFromAllDrives=true&supportsAllDrives=true&pageSize=200&fields=files(id,name,mimeType,size)&orderBy=name&q=${encodeURIComponent(`'${parentId}' in parents and trashed = false`)}`,
+    {},
+    SCOPE,
+  );
+  return (await res.json()).files ?? [];
+}
+
+// 휴지통으로(공유 드라이브 휴지통에서 30일 동안 되살릴 수 있음)
+async function trash(file) {
+  await driveFetch(
+    `drive/v3/files/${file.id}?supportsAllDrives=true`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) },
+    SCOPE,
+  );
+  console.log(`휴지통으로: ${file.name}`);
+}
+
 async function upload() {
   const driveId = await sharedDriveId(SCOPE);
   const top = await ensureFolder(driveId, driveId, DRIVE_FOLDER);
@@ -113,20 +133,19 @@ async function upload() {
     const file = path.join(PREVIEW_DIR, `${theme.label}.gif`);
     if (fs.existsSync(file)) await putFile(driveId, previewFolder, `${theme.label}.gif`, fs.readFileSync(file), "image/gif");
   }
+  // 정리: 지난 버전 데이터 폴더, 지금 없는 테마의 미리보기
+  for (const f of await listChildren(driveId, top)) {
+    if (f.mimeType.endsWith("folder") && /^vd+ 데이터$/.test(f.name) && f.name !== DRIVE_DATA_FOLDER) await trash(f);
+  }
+  const previews = new Set(GIF_THEMES.map(([, t]) => `${t.label}.gif`));
+  for (const f of await listChildren(driveId, previewFolder)) if (!previews.has(f.name)) await trash(f);
 }
 
 async function check() {
   const driveId = await sharedDriveId(SCOPE);
   const top = await findChild(driveId, driveId, DRIVE_FOLDER, { folder: true, scope: SCOPE });
   if (!top) return console.log(`「${DRIVE_FOLDER}」 폴더가 아직 없어요`);
-  const list = async (id) => {
-    const res = await driveFetch(
-      `drive/v3/files?corpora=drive&driveId=${driveId}&includeItemsFromAllDrives=true&supportsAllDrives=true&pageSize=200&fields=files(id,name,mimeType,size)&orderBy=name&q=${encodeURIComponent(`'${id}' in parents and trashed = false`)}`,
-      {},
-      SCOPE,
-    );
-    return (await res.json()).files ?? [];
-  };
+  const list = (id) => listChildren(driveId, id);
   console.log(`📁 ${DRIVE_FOLDER}`);
   for (const f of await list(top.id)) {
     const folder = f.mimeType.endsWith("folder");

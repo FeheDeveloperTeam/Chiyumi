@@ -1,5 +1,5 @@
 // /입퇴장 → 「🎨 카드 꾸미기」 화면: 테마 고르기, 카드 문구 설정, 입장·퇴장 미리보기, 기본값으로, 돌아가기
-// 테마는 크림만 무료, 벚꽃 핑크·밤하늘·민트와 움직이는 GIF 템플릿 4가지는 「입퇴장카드」 유료 이용권(구글 시트 「유료이용권」 탭, premium.js)이 있어야 고를 수 있다.
+// 기본 테마 4가지(크림·벚꽃 핑크·밤하늘·민트)는 무료, 움직이는 GIF 템플릿 6가지는 「입퇴장카드」 유료 이용권(구글 시트 「유료이용권」 탭, premium.js)이 있어야 고를 수 있다.
 const {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -26,7 +26,7 @@ function passText(pass) {
   return `🔒 이용권 없음${pass.endDate ? ` (${pass.endDate}에 끝남)` : ""}`;
 }
 
-// 유료 테마 이용권을 시트에서 새로 읽는다(못 읽으면 null)
+// GIF 템플릿 이용권을 시트에서 새로 읽는다(못 읽으면 null)
 async function loadPass(guildId) {
   try {
     return await checkWelcomeCardPass(guildId);
@@ -68,7 +68,7 @@ async function buildCardView(interaction, previewType = "join") {
       [
         nya("카드의 테마와 문구를 고릅니다"),
         cardOff ? "⚠️ 지금은 **💬 글로 보내는 중**이에요. /입퇴장 첫 화면에서 「🖼️ 이미지 카드로 보내기」를 눌러야 카드가 나가요." : null,
-        "-# 크림은 무료 · 💎 유료 테마와 움직이는 GIF 템플릿은 「입퇴장카드」 이용권이 있어야 해요",
+        "-# 기본 테마 4가지는 무료 · 💎 움직이는 GIF 템플릿은 「입퇴장카드」 이용권이 있어야 해요(프로필에 고양이 귀가 돋아요)",
         "-# 카드 문구에는 {이름} {서버} {인원}을 넣을 수 있어요",
         `-# 아래는 ${previewType === "join" ? "입장" : "퇴장"} 카드 미리보기예요(내 프로필로 그림)`,
       ]
@@ -81,7 +81,7 @@ async function buildCardView(interaction, previewType = "join") {
         value: `${themeName(THEMES[card.theme])}${locked ? "\n-# 이용권이 없어 지금은 크림으로 나가요" : ""}`,
         inline: true,
       },
-      { name: "💎 유료 테마", value: passText(pass), inline: true },
+      { name: "💎 GIF 템플릿", value: passText(pass), inline: true },
       {
         name: "카드 제목",
         value: `입장 「${card.joinTitle}」${card.joinSub ? ` · ${card.joinSub}` : ""}\n퇴장 「${card.leaveTitle}」${card.leaveSub ? ` · ${card.leaveSub}` : ""}`,
@@ -96,10 +96,8 @@ async function buildCardView(interaction, previewType = "join") {
       .setPlaceholder("카드 테마 고르기")
       .addOptions(
         Object.entries(THEMES).map(([value, t]) => ({
-          label: t.animated ? `💎 GIF · ${t.label}` : t.premium ? `💎 ${t.label}` : `${t.label} · 무료`,
-          description: t.premium
-            ? `${t.animated ? "움직이는 GIF 카드 · " : ""}${pass?.active ? "유료 (이용 중)" : "「입퇴장카드」 유료 이용권이 있어야 써요"}`
-            : "누구나 쓸 수 있어요",
+          label: t.premium ? `💎 GIF · ${t.label}` : `${t.label} · 무료`,
+          description: t.premium ? `${t.desc ?? "움직이는 GIF 카드"} · ${pass?.active ? "이용 중" : "유료 이용권 필요"}` : "누구나 쓸 수 있어요",
           value,
           default: value === card.theme,
         })),

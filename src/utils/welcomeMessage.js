@@ -70,7 +70,7 @@ function cardInfo({ guild, user, member, type, inviter, sample, options }) {
 // 카드 이미지 { buffer, ext }(ext: png | gif). tag: 왼쪽 위 표시(「테스트」·「미리보기」, 실제 알림은 없음)
 async function buildWelcomeCardFile({ guild, user, member = null, type, inviter = null, tag = null }) {
   const options = getWelcomeOptions(guild.id);
-  // 유료 테마인데 「입퇴장카드」 이용권이 없거나 끝났으면 크림(무료)으로 그린다(저장된 테마는 그대로 둬서 다시 이용하면 돌아옴)
+  // GIF 템플릿인데 「입퇴장카드」 이용권이 없거나 끝났으면 크림(무료)으로 그린다(저장된 테마는 그대로 둬서 다시 이용하면 돌아옴)
   let card = getWelcomeCard(guild.id);
   if (isPremiumTheme(card.theme) && !(await hasWelcomeCardPass(guild.id))) card = { ...card, theme: FREE_THEME };
   return buildWelcomeCardImage({
