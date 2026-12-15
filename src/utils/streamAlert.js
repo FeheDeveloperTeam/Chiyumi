@@ -297,8 +297,12 @@ async function checkYouTubeLive(channelId) {
       (html.includes('"isLive":true') && !html.includes('"isUpcoming":true'));
     if (live) {
       const streamId = getLiveVideoId(html);
-      const image = streamId ? `https://i.ytimg.com/vi/${streamId}/hqdefault_live.jpg` : "";
-      return { live: true, title: await getLiveTitle(html), streamId, image };
+      // 썸네일: hqdefault(480×360)·sddefault(640×480)는 4:3이라 16:9 방송 화면 위아래에 검은 띠가 붙는다.
+      // 16:9인 maxresdefault(1280×720)를 먼저 쓰고, 막 켠 방송처럼 아직 없으면 mqdefault(320×180, 늘 있음)로(withCheckedImage가 고름).
+      const images = streamId
+        ? ["maxresdefault_live", "mqdefault_live"].map((name) => `https://i.ytimg.com/vi/${streamId}/${name}.jpg`)
+        : [];
+      return { live: true, title: await getLiveTitle(html), streamId, image: images[0] ?? "", images };
     }
     // 채널 페이지(방송 없음)나 예약 방송 페이지가 제대로 왔을 때만 꺼짐으로 본다.
     return html.includes("ytInitialData") ? { live: false } : null;
@@ -455,14 +459,18 @@ function buildLiveMessage(alert, info = {}) {
 }
 
 // 막 켠 방송은 방송 화면 이미지가 아직 없을 수 있다. 열리지 않는 이미지는 빼고 보낸다(깨진 그림 방지).
+// info.images가 있으면(유튜브: 큰 16:9 → 작은 16:9) 앞에서부터 열리는 첫 이미지를 쓴다.
 async function withCheckedImage(info) {
-  if (!info?.image) return info;
-  try {
-    const res = await fetchWithTimeout(info.image, { method: "HEAD", headers: { "User-Agent": "Mozilla/5.0" } });
-    return res.ok ? info : { ...info, image: "" };
-  } catch {
-    return { ...info, image: "" };
+  const candidates = info?.images?.length ? info.images : info?.image ? [info.image] : [];
+  for (const url of candidates) {
+    try {
+      const res = await fetchWithTimeout(url, { method: "HEAD", headers: { "User-Agent": "Mozilla/5.0" } });
+      if (res.ok) return { ...info, image: url };
+    } catch {
+      // 다음 후보
+    }
   }
+  return candidates.length ? { ...info, image: "" } : info;
 }
 
 // 알림 전송. 디스코드 응답이 15초 안에 안 오면 discord.js가 같은 요청을 최대 3번 다시 보내는데,
