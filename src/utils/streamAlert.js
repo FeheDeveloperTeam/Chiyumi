@@ -291,12 +291,17 @@ async function checkYouTubeLive(channelId) {
     if (!res.ok) return null;
     const html = await res.text();
     // 방송 중이면 /live가 그 방송 페이지가 되고 "isLiveNow":true가 있다. 예약 방송은 isLiveNow:false, isUpcoming:true.
+    // 봇 서버(해외)에는 유튜브가 "로그인하여 봇이 아님을 확인하세요" 페이지를 줘서 isLiveNow·canonical·videoDetails가 빠진다.
+    // 그때는 페이지 본문(지금 보는 영상 칸)의 "현재 N명 시청 중"(isLive:true)으로 본다. 옆의 추천 영상 칸은 보지 않는다.
     const live =
       html.includes('"isLiveNow":true') ||
       html.includes('"hlsManifestUrl"') ||
-      (html.includes('"isLive":true') && !html.includes('"isUpcoming":true'));
+      (/"videoPrimaryInfoRenderer":[\s\S]{0,2000}?"isLive":true/.test(html) && !html.includes('"isUpcoming":true'));
     if (live) {
       const streamId = getLiveVideoId(html);
+      // 다른 채널 방송을 잘못 집지 않게, 페이지의 영상 주인(UC ID)이 등록 채널과 다르면 "모름"으로 둔다.
+      const owner = getLiveOwnerId(html);
+      if (owner && channelId.startsWith("UC") && owner !== channelId) return null;
       // 썸네일 = 채널주가 방송에 올린 썸네일. 유튜브가 그 방송 페이지 og:image에 주는 주소를 그대로 쓴다.
       // 그 주소에는 "?v=버전"이 붙는데, 채널주가 썸네일을 바꾸면 버전이 바뀌어 유튜브·디스코드 캐시의 옛 그림이 안 나온다.
       // hqdefault(480×360)·sddefault(640×480)는 4:3이라 16:9 그림 위아래에 검은 띠가 붙으니 쓰지 않는다.
@@ -374,10 +379,23 @@ async function checkSoopLive(userId) {
   }
 }
 
+// 방송 영상 ID: 페이지 "본인" 영상만 본다. 예전엔 못 찾으면 페이지의 첫 "videoId"를 썼는데,
+// 봇 서버가 받는 페이지에서는 그게 추천 칸의 다른 채널 영상이라 남의 방송 제목·썸네일이 알림에 붙었다(2026-12-16).
 function getLiveVideoId(html) {
   return (
     html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/)?.[1] ??
-    html.match(/"videoId":"([\w-]{11})"/)?.[1] ??
+    html.match(/"videoDetails":\{"videoId":"([\w-]{11})"/)?.[1] ??
+    html.match(/"currentVideoEndpoint":\{[\s\S]{0,600}?"watchEndpoint":\{"videoId":"([\w-]{11})"/)?.[1] ??
+    html.match(/"updatedMetadataEndpoint":\{"videoId":"([\w-]{11})"/)?.[1] ??
+    ""
+  );
+}
+
+// 방송 영상 주인 채널(UC ID). 페이지 본문 아래 "채널 이름·구독" 칸(videoOwnerRenderer)에서 읽는다.
+function getLiveOwnerId(html) {
+  return (
+    html.match(/"videoDetails":\{[^{}]*?"channelId":"(UC[\w-]{22})"/)?.[1] ??
+    html.match(/"videoOwnerRenderer":\{[\s\S]{0,3000}?"browseId":"(UC[\w-]{22})"/)?.[1] ??
     ""
   );
 }
@@ -386,6 +404,12 @@ function getLiveVideoId(html) {
 async function getLiveTitle(html) {
   const meta = decodeHtml(html.match(/<meta name="title" content="([^"]*)"/)?.[1] ?? "");
   if (meta) return meta;
+  // 봇 서버 페이지: 본문 제목 칸(videoPrimaryInfoRenderer)
+  const primary = html.match(/"videoPrimaryInfoRenderer":\{"title":\{"runs":\[([\s\S]*?)\]\}/)?.[1];
+  if (primary) {
+    const text = [...primary.matchAll(/"text":"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)).join("");
+    if (text) return text;
+  }
   const videoId = getLiveVideoId(html);
   if (!videoId) return "";
   try {
