@@ -297,10 +297,15 @@ async function checkYouTubeLive(channelId) {
       (html.includes('"isLive":true') && !html.includes('"isUpcoming":true'));
     if (live) {
       const streamId = getLiveVideoId(html);
-      // 썸네일: hqdefault(480×360)·sddefault(640×480)는 4:3이라 16:9 방송 화면 위아래에 검은 띠가 붙는다.
-      // 16:9인 maxresdefault(1280×720)를 먼저 쓰고, 막 켠 방송처럼 아직 없으면 mqdefault(320×180, 늘 있음)로(withCheckedImage가 고름).
+      // 썸네일 = 채널주가 방송에 올린 썸네일. 유튜브가 그 방송 페이지 og:image에 주는 주소를 그대로 쓴다.
+      // 그 주소에는 "?v=버전"이 붙는데, 채널주가 썸네일을 바꾸면 버전이 바뀌어 유튜브·디스코드 캐시의 옛 그림이 안 나온다.
+      // hqdefault(480×360)·sddefault(640×480)는 4:3이라 16:9 그림 위아래에 검은 띠가 붙으니 쓰지 않는다.
+      // 큰 16:9(maxresdefault 1280×720)가 아직 없으면 작은 16:9(mqdefault 320×180, 늘 있음)로(withCheckedImage가 고름).
+      const ogImage = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1]?.replace(/&amp;/g, "&") ?? "";
+      const version = streamId && ogImage.includes(`/vi/${streamId}/`) ? ogImage.match(/[?&]v=([\w-]+)/)?.[1] : null;
+      const query = version ? `?v=${version}` : "";
       const images = streamId
-        ? ["maxresdefault_live", "mqdefault_live"].map((name) => `https://i.ytimg.com/vi/${streamId}/${name}.jpg`)
+        ? ["maxresdefault", "mqdefault"].map((name) => `https://i.ytimg.com/vi/${streamId}/${name}.jpg${query}`)
         : [];
       return { live: true, title: await getLiveTitle(html), streamId, image: images[0] ?? "", images };
     }
