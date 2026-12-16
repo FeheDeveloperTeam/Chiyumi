@@ -302,7 +302,12 @@ async function checkYouTubeLive(channelId) {
       // hqdefault(480×360)·sddefault(640×480)는 4:3이라 16:9 그림 위아래에 검은 띠가 붙으니 쓰지 않는다.
       // 큰 16:9(maxresdefault 1280×720)가 아직 없으면 작은 16:9(mqdefault 320×180, 늘 있음)로(withCheckedImage가 고름).
       const ogImage = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1]?.replace(/&amp;/g, "&") ?? "";
-      const version = streamId && ogImage.includes(`/vi/${streamId}/`) ? ogImage.match(/[?&]v=([\w-]+)/)?.[1] : null;
+      // og:image에 없으면(서버에 따라 페이지 모양이 다름) 페이지 안 썸네일 목록의 같은 방송 주소에서 버전을 찾는다.
+      const version = streamId
+        ? (ogImage.includes(`/vi/${streamId}/`) ? ogImage.match(/[?&]v=([\w-]+)/)?.[1] : null) ??
+          html.match(new RegExp(`/vi/${streamId}/\\w+\\.jpg\\?v=([\\w-]+)`))?.[1] ??
+          null
+        : null;
       const query = version ? `?v=${version}` : "";
       const images = streamId
         ? ["maxresdefault", "mqdefault"].map((name) => `https://i.ytimg.com/vi/${streamId}/${name}.jpg${query}`)
